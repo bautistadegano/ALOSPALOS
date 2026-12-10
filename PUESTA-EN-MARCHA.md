@@ -39,3 +39,9 @@ Abrí tu link en Safari → Compartir → **Agregar a inicio**.
 Están en `src/cloud.ts` (URL y clave anon). La clave anon es pública a propósito:
 la seguridad la ponen las reglas de la base (cada uno edita solo lo suyo y ve lo de
 los demás según su privacidad). **Nunca pongas la clave `service_role` en la app.**
+
+## Despertador (que Supabase no se pause)
+1. Supabase → SQL Editor: pegar y correr `supabase/despertador.sql` (una sola vez).
+2. Vercel corre `/api/despertador` todos los días a las 9 (hora de Argentina) — está en `vercel.json`.
+3. Para probarlo: abrir `https://alospalos.vercel.app/api/despertador`; tiene que decir `"ok": true`.
+4. Opcional: cargar `CRON_SECRET` en Vercel → Settings → Environment Variables para que solo Vercel pueda llamarlo.
