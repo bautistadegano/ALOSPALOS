@@ -139,8 +139,9 @@ export default function App() {
     else
       body = (
         <Splash
-          text={auth.sync === 'error' ? `No se pudo cargar tu cuenta: ${auth.syncError}` : 'Cargando tu cuenta…'}
-          action={auth.sync === 'error' ? { label: 'Salir y volver a entrar', run: () => void auth.signOut() } : undefined}
+          text={auth.sync === 'error' ? `No se pudo cargar tu cuenta. ${auth.syncError}` : 'Cargando tu cuenta…'}
+          action={auth.sync === 'error' ? { label: 'Reintentar', run: auth.retry } : undefined}
+          secondary={auth.sync === 'error' ? { label: 'Salir y volver a entrar', run: () => void auth.signOut() } : undefined}
         />
       )
     return (
@@ -187,7 +188,8 @@ export default function App() {
   )
 }
 
-function Splash({ text, action }: { text: string; action?: { label: string; run: () => void } }) {
+type SplashAction = { label: string; run: () => void }
+function Splash({ text, action, secondary }: { text: string; action?: SplashAction; secondary?: SplashAction }) {
   return (
     <div className="screen onboarding">
       <main className="content form splash"><div className="content-inner">
@@ -196,6 +198,11 @@ function Splash({ text, action }: { text: string; action?: { label: string; run:
         {action && (
           <button className="btn-secondary wide" onClick={action.run}>
             {action.label}
+          </button>
+        )}
+        {secondary && (
+          <button className="btn-text" onClick={secondary.run}>
+            {secondary.label}
           </button>
         )}
       </div></main>

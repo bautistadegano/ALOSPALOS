@@ -1,4 +1,4 @@
-import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import { createClient, type SupabaseClient, type User } from '@supabase/supabase-js'
 import type { Data, Kick, Player, Session, Settings } from './types'
 
 // Datos públicos del proyecto (la clave "anon" está pensada para ir en la app;
@@ -18,6 +18,38 @@ export const cloudEnabled = import.meta.env.MODE !== 'single'
 export const sb: SupabaseClient | null = cloudEnabled
   ? createClient(URL, KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: 'alospalos-auth' } })
   : null
+
+/** Mensaje cuando no se llega al servidor (sin señal, o la base de datos está pausada/caída) */
+export const NET_MSG = 'No pudimos conectarnos con el servidor de A los Palos. Revisá tu señal y probá de nuevo en un rato. Si sigue igual, avisale a Bauti.'
+
+/** ¿Es un error de red? Safari dice "Load failed", Chrome "Failed to fetch", Firefox "NetworkError…" */
+export const isNetError = (m: string) => /load failed|failed to fetch|fetch|networkerror|network request failed|network connection was lost|timed out|tardó demasiado|internet connection appears to be offline/i.test(m)
+
+/** Traduce los errores técnicos a algo que se entienda */
+export const friendlyError = (m: string) => (isNetError(m) ? NET_MSG : m)
+
+/** Corta una espera si el servidor no contesta (si no, la app puede quedar colgada para siempre) */
+export function withTimeout<T>(p: PromiseLike<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error('El servidor tardó demasiado en contestar.')), ms)
+    Promise.resolve(p).then(
+      (v) => (clearTimeout(t), resolve(v)),
+      (e) => (clearTimeout(t), reject(e)),
+    )
+  })
+}
+
+/** Usuario guardado en el celular, para poder abrir la app aunque el servidor no conteste */
+export function storedUser(): User | null {
+  try {
+    const raw = localStorage.getItem('alospalos-auth')
+    if (!raw) return null
+    const s = JSON.parse(raw) as { user?: User; currentSession?: { user?: User } }
+    return s.user ?? s.currentSession?.user ?? null
+  } catch {
+    return null
+  }
+}
 
 export type Visibility = 'todos' | 'amigos' | 'nadie'
 export interface ProfileRow {
