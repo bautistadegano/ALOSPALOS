@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { sb, usernameAvailable, emailForLogin } from '../cloud'
+import { sb, usernameAvailable, emailForLogin, isNetError, NET_MSG, withTimeout } from '../cloud'
 import { useAuth } from '../auth'
 import { useMe } from '../store'
 import { Field, Segmented } from '../ui'
@@ -17,7 +17,7 @@ const errMsg = (m: string) => {
   if (s.includes('password should be')) return 'La contraseña tiene que tener al menos 6 caracteres.'
   if (s.includes('rate limit') || s.includes('too many')) return 'Se mandaron muchos mails seguidos. Esperá unos minutos y probá de nuevo.'
   if (s.includes('not authorized')) return 'Todavía no se pueden mandar mails a esa dirección (falta configurar el envío de mails en Supabase).'
-  if (s.includes('fetch')) return 'No hay conexión. Probá de nuevo cuando tengas señal.'
+  if (isNetError(m)) return NET_MSG
   return m
 }
 
@@ -51,7 +51,7 @@ export default function AuthScreen() {
     setBusy(true)
     setError('')
     try {
-      await fn()
+      await withTimeout(fn(), 20000)
     } catch (e) {
       setError(errMsg((e as Error).message || 'Algo salió mal.'))
     }

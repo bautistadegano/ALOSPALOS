@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { User } from '@supabase/supabase-js'
-import { sb, cloudEnabled, initialUrl, fetchProfile, profileToPlayer, saveProfile, pushChanges, pullUser, mergeCloud, clearSnap, type ProfileRow, type Visibility } from './cloud'
+import { sb, cloudEnabled, initialUrl, fetchProfile, profileToPlayer, saveProfile, pushChanges, pullUser, mergeCloud, clearSnap, withTimeout, friendlyError, storedUser, type ProfileRow, type Visibility } from './cloud'
 import { useStore, reducer } from './store'
 import type { Player, Settings } from './types'
 
@@ -25,6 +25,8 @@ interface AuthCtx {
   saveMe: (p: Player) => Promise<void>
   doneRecovering: () => void
   syncNow: () => void
+  /** volver a intentar cargar la cuenta */
+  retry: () => void
 }
 const Ctx = createContext<AuthCtx | null>(null)
 export const useAuth = () => useContext(Ctx)!
@@ -42,6 +44,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [lastSync, setLastSync] = useState<number | null>(null)
   const [syncError, setSyncError] = useState('')
   const [linked, setLinked] = useState(false)
+  const [attempt, setAttempt] = useState(0)
   const dataRef = useRef(data)
   dataRef.current = data
   const pushTimer = useRef<number>()
@@ -50,11 +53,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Sesión de Supabase
   useEffect(() => {
     if (!sb) return
+    let started = false
+    // Red de seguridad: si el servidor no contesta, no dejamos la pantalla de inicio colgada.
+    // Se sigue con la cuenta guardada en el celular (o se muestra el ingreso).
+    const fallback = () => {
+      if (started) return
+      started = true
+      setUser((u) => u ?? storedUser())
+      setReady(true)
+    }
+    const safety = window.setTimeout(fallback, 8000)
     const { data: sub } = sb.auth.onAuthStateChange((ev, session) => {
       if (ev === 'PASSWORD_RECOVERY') setRecovering(true)
+      // Si ya seguimos sin servidor, un aviso sin sesión (por no poder renovarla) no nos saca de la cuenta
+      if (!session && started && ev !== 'SIGNED_OUT') return
       setUser(session?.user ?? null)
     })
     ;(async () => {
+     try {
       // Links de los mails: ?token_hash=...&type=signup|recovery|email
       // La verificación la hace la app (no el link), así los antivirus de los mails no "gastan" el link.
       const params = new URLSearchParams(initialUrl.search)
@@ -71,13 +87,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       }
       if (tokenHash && type) {
-        const { data: vd, error } = await sb!.auth.verifyOtp({ token_hash: tokenHash, type })
+        const { data: vd, error } = await withTimeout(sb!.auth.verifyOtp({ token_hash: tokenHash, type }), 15000).catch((e: Error) => ({ data: { session: null, user: null }, error: e }))
         clean()
         if (error) {
           setNotice(
             /expired|invalid/i.test(error.message)
               ? 'El link ya se usó o venció. Si ya confirmaste, entrá con tu mail y contraseña; si no, pedí un mail nuevo.'
-              : /fetch/i.test(error.message)
+              : friendlyError(error.message) !== error.message
                 ? 'No hay conexión para confirmar el mail. Abrí el link de nuevo cuando tengas señal.'
                 : `No se pudo confirmar: ${error.message}`,
           )
@@ -96,11 +112,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         )
         clean()
       }
-      const { data: d } = await sb!.auth.getSession()
+      const { data: d } = await withTimeout(sb!.auth.getSession(), 8000)
+      if (started) {
+        // Contestó tarde: si hay sesión la usamos
+        if (d.session?.user) setUser(d.session.user)
+        return
+      }
+      started = true
       setUser(d.session?.user ?? null)
       setReady(true)
+     } catch {
+      fallback()
+     } finally {
+      window.clearTimeout(safety)
+     }
     })()
-    return () => sub.subscription.unsubscribe()
+    return () => {
+      window.clearTimeout(safety)
+      sub.subscription.unsubscribe()
+    }
   }, [])
 
   // Al entrar: traer perfil, pasar lo del celular a la cuenta y juntar con la nube
@@ -114,7 +144,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const uid = user.id
     ;(async () => {
       setSync('syncing')
+      setSyncError('')
       try {
+       await withTimeout((async () => {
         let prof = await fetchProfile(uid)
         if (!prof) {
           // El perfil lo crea la base al confirmar el mail; por las dudas lo creamos acá
@@ -153,6 +185,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setLinked(true)
         setSync('ok')
         setLastSync(Date.now())
+       })(), 15000)
       } catch (e) {
         if (!alive) return
         // Sin señal: si este celular ya era de la cuenta, se sigue usando y se sube después
@@ -161,7 +194,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setSync('offline')
         } else {
           setSync('error')
-          setSyncError((e as Error).message)
+          setSyncError(friendlyError((e as Error).message))
         }
       }
     })()
@@ -169,7 +202,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       alive = false
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.id])
+  }, [user?.id, attempt])
 
   async function doPush() {
     if (!sb || !user || !linked || pushing.current) return
@@ -182,7 +215,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSyncError('')
     } catch (e) {
       setSync(navigator.onLine ? 'error' : 'offline')
-      setSyncError((e as Error).message)
+      setSyncError(friendlyError((e as Error).message))
     } finally {
       pushing.current = false
     }
@@ -247,11 +280,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       linked,
       signOut: async () => {
         try {
-          if (user) await pushChanges(user.id, dataRef.current)
+          if (user && linked) await withTimeout(pushChanges(user.id, dataRef.current), 8000)
         } catch {
           /* se pierde solo lo no subido */
         }
-        await sb?.auth.signOut()
+        await withTimeout(sb!.auth.signOut(), 5000).catch(() => {
+          // Sin servidor: igual borramos la sesión del celular
+          try {
+            localStorage.removeItem('alospalos-auth')
+          } catch {
+            /* nada */
+          }
+        })
+        setUser(null)
         clearSnap()
         try {
           localStorage.removeItem('alospalos:owner')
@@ -273,6 +314,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       },
       doneRecovering: () => setRecovering(false),
       syncNow: () => void doPush(),
+      retry: () => setAttempt((a) => a + 1),
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [ready, user, profile, recovering, notice, sync, lastSync, syncError, linked],

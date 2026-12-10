@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { useStore } from '../store'
 import { TopBar, Segmented, Switch, Field, NumInput, Sheet } from '../ui'
-import { sb } from '../cloud'
+import { sb, isNetError, NET_MSG } from '../cloud'
 import { ILink, IDownload, IUpload, ITrash, IKey, ILogout, IChat } from '../icons'
 import { deliver } from '../export'
 import { BrandFull } from '../Brand'
@@ -9,7 +9,7 @@ import { useAuth } from '../auth'
 import { ImportCard } from './Import'
 import type { Data, Settings as S } from '../types'
 
-const VERSION = '0.8'
+const VERSION = '0.9'
 function feedbackLink() {
   const text = `Hola Bauti, te escribo por A los Palos (versión ${VERSION}).\n\nQué pasó o qué se me ocurre:\n\n\n— Celular: ${navigator.userAgent.match(/\(([^)]+)\)/)?.[1] ?? 'desconocido'}`
   return `https://wa.me/5491136261416?text=${encodeURIComponent(text)}`
@@ -129,7 +129,7 @@ export default function Settings() {
                     : auth.sync === 'offline'
                       ? 'Sin conexión: se guarda en el celular y se sube cuando vuelva la señal'
                       : auth.sync === 'error'
-                        ? `No se pudo guardar en la cuenta (${auth.syncError}). Se reintenta solo.`
+                        ? `No se pudo guardar en la cuenta. ${auth.syncError} Se reintenta solo.`
                         : ''}
               </span>
             </p>
@@ -225,7 +225,7 @@ function ChangePassword({ onDone }: { onDone: () => void }) {
     const { error } = await sb!.auth.updateUser({ password: p1 })
     setBusy(false)
     if (error) {
-      setMsg(/different from the old/i.test(error.message) ? 'La contraseña nueva tiene que ser distinta de la anterior.' : /fetch/i.test(error.message) ? 'No hay conexión. Probá de nuevo con señal.' : error.message)
+      setMsg(/different from the old/i.test(error.message) ? 'La contraseña nueva tiene que ser distinta de la anterior.' : isNetError(error.message) ? NET_MSG : error.message)
       return
     }
     setOk(true)
