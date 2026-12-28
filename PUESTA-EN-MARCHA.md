@@ -42,6 +42,6 @@ los demás según su privacidad). **Nunca pongas la clave `service_role` en la a
 
 ## Despertador (que Supabase no se pause)
 1. Supabase → SQL Editor: pegar y correr `supabase/despertador.sql` (una sola vez).
-2. Vercel corre `/api/despertador` todos los días a las 9 (hora de Argentina) — está en `vercel.json`.
+2. Vercel corre `/api/despertador` 4 veces por día (21, 3, 9 y 15 h de Argentina) — está en `vercel.json`. Cada llamada hace una escritura y una lectura.
 3. Para probarlo: abrir `https://alospalos.vercel.app/api/despertador`; tiene que decir `"ok": true`.
 4. Opcional: cargar `CRON_SECRET` en Vercel → Settings → Environment Variables para que solo Vercel pueda llamarlo.

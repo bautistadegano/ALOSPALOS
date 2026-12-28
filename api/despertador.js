@@ -1,4 +1,5 @@
-// Despertador: Vercel lo llama una vez por día (ver "crons" en vercel.json).
+// Despertador: Vercel lo llama 4 veces por día (ver "crons" en vercel.json).
+// Supabase pide "unas cuantas consultas por día" para no pausar el proyecto gratis.
 // Hace una escritura chiquita en Supabase para que el proyecto gratis no se pause
 // por 7 días sin actividad. Usa la clave pública (anon), la misma que ya va en la app.
 const URL = process.env.VITE_SUPABASE_URL || 'https://semhedzprjqbpmmhnyou.supabase.co'
@@ -20,6 +21,12 @@ export default async function handler(req, res) {
       body: '{}',
     })
     const body = await r.text()
+    // Una segunda consulta (lectura) para sumar actividad
+    await fetch(`${URL}/rest/v1/rpc/username_available`, {
+      method: 'POST',
+      headers: { apikey: KEY, Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ u: 'despertador' }),
+    }).catch(() => {})
     if (!r.ok) {
       res.status(502).json({ ok: false, status: r.status, error: body.slice(0, 300) })
       return
