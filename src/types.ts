@@ -70,6 +70,8 @@ export interface Settings {
   lastPlayerId?: string
   /** El usuario de esta cuenta (cada cuenta es un pateador) */
   meId?: string
+  /** Diseño elegido. Sin valor = todavía no eligió (se le muestran las novedades) */
+  mode?: 'clasico' | 'moderno'
   v?: number
 }
 
