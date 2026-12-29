@@ -7,7 +7,7 @@ import { BANDS, BAND_LABEL, SIDES, SIDE_LABEL, WIND_REL_LABEL, type Band, type E
 import { fmtPct, pct, weekly, type Cell, type Summary } from '../stats'
 import { IChevron, IFile, IFilter } from '../icons'
 import { KICK_LABEL, SESSION_LABEL, type KickType, type SessionType } from '../types'
-import { Bars, Hoja, Num, Seg, SLIDE, SP } from './piezas'
+import { Bars, Hoja, Num, Seg, SLIDE, SP, Titular, Tramo, useDeslizar, useInerte } from './piezas'
 import { MAX_ARCS, type ArcSet } from './scene'
 
 export type Vista3 = 'zonas' | 'arcos' | 'tabla' | 'tiempo'
@@ -27,14 +27,24 @@ interface Props {
   setCam: (c: Camara) => void
   frac: 'pct' | 'frac'
   setFrac: (f: 'pct' | 'frac') => void
+  /** 0 = despejado, 1 = lo justo, 2 = todos los datos */
+  alto: 0 | 1 | 2
+  setAlto: (a: 0 | 1 | 2) => void
 }
 
-export default function Analisis({ eks, sum, filter: f, setFilter, view, setView, arc, setArc, sel, cam, setCam, frac, setFrac }: Props) {
+export default function Analisis({ eks, sum, filter: f, setFilter, view, setView, arc, setArc, sel, cam, setCam, frac, setFrac, alto, setAlto }: Props) {
   const nav = useNav()
   const { data } = useStore()
   const set = (p: Partial<Filter>) => setFilter({ ...f, ...p })
   const [sheet, setSheet] = useState(false)
-  const [more, setMore] = useState(false)
+  const lleno = view === 'tabla' || view === 'tiempo'
+  const more = alto === 2 && !lleno
+  const mover = (d: 1 | -1) => {
+    const a = d > 0 ? (lleno && alto === 1 ? 1 : alto + 1) : alto - (lleno && alto === 2 ? 2 : 1)
+    setAlto(Math.max(0, Math.min(2, a)) as 0 | 1 | 2)
+  }
+  const deslizar = useDeslizar(mover)
+  const arriba = useInerte(!alto)
   const n = activeFilterCount(f)
   const val = (c?: Cell) => (!c?.n ? '–' : frac === 'pct' ? fmtPct(c) : `${c.made}/${c.n}`)
   const z = sel ? sum.zones.get(sel) : null
@@ -49,7 +59,7 @@ export default function Analisis({ eks, sum, filter: f, setFilter, view, setView
 
   return (
     <>
-      <div className="m-top an">
+      <m.div className="m-top an" initial={false} animate={{ y: alto ? 0 : -150, opacity: alto ? 1 : 0 }} transition={SLIDE} ref={arriba}>
         <div className="m-row">
           <Seg id="sc" label="Qué patadas" v={f.scope} set={(scope) => set({ scope, kickTypes: [] })} o={(['piso', 'drop', 'todas'] as Scope[]).map((s) => [s, SCOPE_LABEL[s]])} />
           <button className="m-round" aria-label="Informe PDF / Excel" onClick={() => nav.push({ name: 'report' })}>
@@ -65,42 +75,60 @@ export default function Analisis({ eks, sum, filter: f, setFilter, view, setView
           </button>
           <Seg id="lb" sm label="Mostrar porcentaje o aciertos" v={frac} set={setFrac} o={[['pct', '%'], ['frac', '8/9']]} />
         </div>
-      </div>
+      </m.div>
 
-      <m.div layout className="m-panel m-an" transition={SLIDE} style={{ borderRadius: 24 }}>
-        <m.div layout="position" className="m-grabz" onPanEnd={(_, i) => setMore(i.offset.y < 0)} onTap={() => setMore((x) => !x)} role="button" tabIndex={0} aria-expanded={more} aria-label={more ? 'Ver menos' : 'Ver más'}>
+      <m.div className={`m-an-hero fila${alto ? '' : ' solo'}`} initial={false} animate={{ opacity: has && !more && !lleno ? 1 : 0 }}>
+        <Titular label={f.scope === 'drop' ? 'Acierto en drops' : 'Tu acierto'} p={Math.round(pct(sum.total) * 100)} made={sum.total.made} n={sum.total.n} />
+      </m.div>
+      <div className="m-panel m-an" {...deslizar}>
+        <button className="m-grabz" aria-expanded={alto > 0} aria-label={alto === 0 ? 'Subir el panel' : alto === 1 && !lleno ? 'Ver todos los datos' : 'Bajar el panel'} onClick={() => (alto === 0 ? setAlto(1) : alto === 1 && !lleno ? setAlto(2) : setAlto(lleno ? 0 : 1))}>
           <b className="m-grab" />
-        </m.div>
-        <m.div layout="position">
-          <Seg id="vw" sm label="Vista" v={view} set={setView} o={[['zonas', 'Zonas'], ['arcos', 'Trayectorias'], ['tabla', 'Tabla'], ['tiempo', 'Evolución']]} />
-        </m.div>
-        <m.div layout="position" className="m-scroll">
-          {has ? (
-            <div className="m-tot">
-              <strong>
-                <Num v={Math.round(pct(sum.total) * 100)} suffix="%" />
-              </strong>
-              <p>
-                {sum.total.made} adentro
-                <br />
-                de {sum.total.n} patadas
+        </button>
+        {alto === 0 && (
+          <button className="m-tit" onClick={() => setAlto(1)}>
+            <h2>{{ zonas: 'Zonas', arcos: 'Trayectorias', tabla: 'Tabla', tiempo: 'Evolución' }[view]}</h2>
+            <small>Ver opciones</small>
+          </button>
+        )}
+        <Tramo open={!has || (alto > 0 && (more || lleno))}>
+        {has ? (
+          <div className="m-tot">
+            <strong>
+              <Num v={Math.round(pct(sum.total) * 100)} suffix="%" />
+            </strong>
+            <p>
+              {sum.total.made} adentro
+              <br />
+              de {sum.total.n} patadas
+            </p>
+            {sum.pointsKicks > 0 && (
+              <p className="r">
+                <b>
+                  <Num v={sum.pointsMade} />
+                </b>
+                pts en partidos{data.settings.showWasted ? `, ${sum.pointsWasted} perdidos` : ''}
               </p>
-              {sum.pointsKicks > 0 && (
-                <p className="r">
-                  <b>
-                    <Num v={sum.pointsMade} />
-                  </b>
-                  pts en partidos{data.settings.showWasted ? `, ${sum.pointsWasted} perdidos` : ''}
-                </p>
-              )}
+            )}
+          </div>
+        ) : (
+          <p className="m-mut">No hay patadas con estos filtros.</p>
+        )}
+        </Tramo>
+        <Tramo open={alto > 0}>
+          <div className="m-vw">
+            <Seg id="vw" sm label="Vista" v={view} set={setView} o={[['zonas', 'Zonas'], ['arcos', 'Trayectorias'], ['tabla', 'Tabla'], ['tiempo', 'Evolución']]} />
+          </div>
+          {view === 'arcos' && has && (
+            <div className="m-vw">
+              <Seg id="ar" sm label="Qué trayectorias" v={arc} set={setArc} o={[['todas', 'Todas'], ['adentro', <><u />Adentro</>], ['erradas', <><u className="b" />Erradas</>]]} />
             </div>
-          ) : (
-            <p className="m-mut">No hay patadas con estos filtros.</p>
           )}
+        </Tramo>
+        <Tramo open={alto > 0 && has && (more || lleno || (view === 'zonas' && !!z))}>
+        <div className="m-scroll" key={view}>
           {view === 'arcos' && has && (
             <>
               <Seg id="cm" sm label="Desde dónde mirar" v={cam} set={setCam} o={[['atras', 'Pateador'], ['palos', 'Palos'], ['costado', 'Costado'], ['arriba', 'Arriba']]} />
-              <Seg id="ar" sm label="Qué trayectorias" v={arc} set={setArc} o={[['todas', 'Todas'], ['adentro', <><u />Adentro</>], ['erradas', <><u className="b" />Erradas</>]]} />
               {more && (
                 <p className="m-mut">
                   El recorrido es ilustrativo: la app guarda desde dónde pateás y cómo termina.{eks.length > MAX_ARCS ? ` Se dibujan las últimas ${MAX_ARCS}.` : ''}
@@ -131,7 +159,7 @@ export default function Analisis({ eks, sum, filter: f, setFilter, view, setView
           ))}
           {view === 'tabla' && has && <Tabla sum={sum} min={f.minAttempts} val={val} />}
           {view === 'tiempo' && <Evolucion w={weekly(eks)} />}
-          {has && (more || view === 'tabla' || view === 'tiempo') && (
+          {has && (more || lleno) && (
             <div className="m-details">
               <div className="m-pair">
                 <div>
@@ -154,8 +182,9 @@ export default function Analisis({ eks, sum, filter: f, setFilter, view, setView
               {f.scope !== 'drop' && <Bars t="Tee" r={rows([['Con tee', sum.byTee.tee], ['Sin tee', sum.byTee.sin]])} />}
             </div>
           )}
-        </m.div>
-      </m.div>
+        </div>
+        </Tramo>
+      </div>
 
       <Hoja open={sheet} close={() => setSheet(false)} title="Filtros">
         <Filtros f={f} set={set} n={eks.length} close={() => setSheet(false)} />

@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode, type TouchEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, animate, useReducedMotion } from 'motion/react'
 import * as m from 'motion/react-m'
@@ -76,6 +76,60 @@ export function Bars({ t, r }: { t: string; r: [string, number, string][] }) {
           <b>{v}</b>
         </div>
       ))}
+    </div>
+  )
+}
+
+/** Lo que está escondido tampoco recibe toques ni foco */
+export function useInerte(si: boolean) {
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => void ref.current?.toggleAttribute('inert', si), [si])
+  return ref
+}
+
+/** Parte de un panel que se pliega: cerrada no ocupa lugar ni recibe toques */
+export function Tramo({ open, children }: { open: boolean; children: ReactNode }) {
+  const ref = useInerte(!open)
+  return (
+    <m.div className="m-tramo" ref={ref} initial={false} animate={{ height: open ? 'auto' : 0, opacity: open ? 1 : 0 }} transition={SLIDE}>
+      {children}
+    </m.div>
+  )
+}
+
+/** Deslizar un panel con el dedo. Hacia abajo solo cuenta si la lista de adentro ya está arriba de todo. */
+export function useDeslizar(alMover: (dir: 1 | -1) => void) {
+  const t = useRef<{ x: number; y: number; libre: boolean } | null>(null)
+  return {
+    onTouchStart: (e: TouchEvent) => {
+      const l = (e.target as Element).closest('.m-scroll, .m-list')
+      t.current = { x: e.touches[0].clientX, y: e.touches[0].clientY, libre: !l || l.scrollTop <= 0 }
+    },
+    onTouchEnd: (e: TouchEvent) => {
+      const a = t.current
+      t.current = null
+      if (!a) return
+      const dx = e.changedTouches[0].clientX - a.x
+      const dy = e.changedTouches[0].clientY - a.y
+      if (Math.abs(dy) < 40 || Math.abs(dy) < Math.abs(dx)) return
+      if (dy < 0) alMover(1)
+      else if (a.libre) alMover(-1)
+    },
+  }
+}
+
+/** El número que importa, grande y directo sobre la cancha */
+export function Titular({ p, made, n, label }: { p: number; made: number; n: number; label: string }) {
+  return (
+    <div className="m-hero">
+      <span className="l">{label}</span>
+      <strong>
+        <Num v={p} />
+        <i>%</i>
+      </strong>
+      <span className="d">
+        {made} de {n} patadas
+      </span>
     </div>
   )
 }

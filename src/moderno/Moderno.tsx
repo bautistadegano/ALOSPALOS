@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent as PE, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type PointerEvent as PE, type ReactNode, type UIEvent } from 'react'
 import { AnimatePresence, LazyMotion, MotionConfig, animate, domMax, useReducedMotion } from 'motion/react'
 import * as m from 'motion/react-m'
 import { uid, useStore } from '../store'
@@ -9,8 +9,10 @@ import { sessionPoints, summarize } from '../stats'
 import { IBack, IBall, ICheck, IDown, IEdit, IGear, ILeft, IMap, IPlus, IPost, IRepeat, IRight, ITrash, ITry, IUsers, IZoom } from '../icons'
 import { KICK_LABEL, POINTS, RESULT_LABEL, type Kick, type KickType, type Result } from '../types'
 import { windText } from '../screens/SessionForm'
-import { CAMS, Scene, endOf, flight, lerp, norm, type ArcSet, type Cam, type V3 } from './scene'
-import { Hoja, Num, Seg, SLIDE, SOFT, SP } from './piezas'
+import { CAMS, Scene, lerp, luzDe, type ArcSet, type Cam, type V3 } from './scene'
+import { FPS, filmar } from './vuelo'
+import { prepararPelota } from './pelota'
+import { Hoja, Num, Tramo, Seg, SLIDE, SOFT, SP } from './piezas'
 import Inicio, { dayOf, titleOf } from './Inicio'
 import Analisis, { type Camara, type Vista3 } from './Analisis'
 import './moderno.css'
@@ -35,6 +37,8 @@ const RES: [Result, string, JSX.Element][] = [
   ['derecha', 'Derecha', <IRight />],
 ]
 const WORD: Record<Result, string> = { adentro: 'Adentro', izquierda: 'A la izquierda', derecha: 'A la derecha', corta: 'Corta', palo: 'Al palo', otro: 'Errada' }
+/** Número fijo de 0 a 1 para cada patada: siempre se ve igual */
+const azarDe = (id: string) => ([...id].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7) % 997) / 997
 const RETICLE = { type: 'spring', stiffness: 320, damping: 24 } as const
 
 /** Modo moderno: una sola cancha 3D de fondo y los paneles encima.
@@ -78,6 +82,29 @@ function Cancha({ route, tab, setTab, children }: { route: Route; tab: Tab; setT
   const [frac, setFrac] = useState<'pct' | 'frac'>('pct')
   const [turned, setTurned] = useState(false)
 
+  /* Paneles que se corren para dejar ver la cancha */
+  const [bajo, setBajo] = useState(false)
+  const [alto, setAlto] = useState<0 | 1 | 2>(1)
+  const [sinTabs, setSinTabs] = useState(false)
+  const [arrastra, setArrastra] = useState(false)
+  const rueda = useRef({ el: null as EventTarget | null, y: 0, hasta: 0 })
+  // Al leer hacia abajo se van las pestañas; al volver hacia arriba aparecen
+  const alScrollear = (e: UIEvent) => {
+    const el = e.target as HTMLElement
+    if ((!sinTabs && el.scrollHeight - el.clientHeight < 36) || el.closest('.m-sheet, .tut-card')) return
+    const w = rueda.current
+    const y = el.scrollTop
+    if (w.el !== el) Object.assign(w, { el, y: 0 })
+    if (e.timeStamp < w.hasta && y >= 24) return void (w.y = y)
+    const oculta = y < 24 ? false : y - w.y > 12 ? true : w.y - y > 12 && y < el.scrollHeight - el.clientHeight - 30 ? false : null
+    if (oculta === null) return
+    w.y = y
+    if (oculta !== sinTabs) {
+      w.hasta = e.timeStamp + 400
+      setSinTabs(oculta)
+    }
+  }
+
   /* Carga de patadas */
   const [pend, setPend] = useState<Punto | null>(null)
   const [type, setType] = useState<KickType>('penal')
@@ -90,6 +117,7 @@ function Cancha({ route, tab, setTab, children }: { route: Route; tab: Tab; setT
   const [edit, setEdit] = useState(false)
   const [fix, setFix] = useState<Kick | null>(null)
   const [shot, setShot] = useState<Kick | null>(null)
+  const [paso, setPaso] = useState(false)
   const [toast, setToast] = useState<Kick | null>(null)
 
   /* Escena */
@@ -134,7 +162,12 @@ function Cancha({ route, tab, setTab, children }: { route: Route; tab: Tab; setT
     tick()
     document.fonts?.ready.then(() => (e.dirty = true))
     e.cam = { ...CAMS.inicio, p: [35, 62, 9], t: [35, 0, 6] }
+    const listo = prepararPelota()
+    const hora = () => document.hidden || ((e.luz = luzDe(new Date())), (e.dirty = true))
+    document.addEventListener('visibilitychange', hora)
     return () => {
+      listo()
+      document.removeEventListener('visibilitychange', hora)
       cancelAnimationFrame(id)
       ro.disconnect()
       camRun.current?.stop()
@@ -154,6 +187,7 @@ function Cancha({ route, tab, setTab, children }: { route: Route; tab: Tab; setT
     setPend(null), setZoom(null), setTryX(null), setTryOn(false), setLupa(false), setEdit(false), setFix(null), setToast(null), setSel(null)
     setHalf(ks.some((k) => k.half === 2) ? '2' : '1')
     if (esc !== 'cargar' && skip.current) skip.current()
+    setSinTabs(false), setBajo(false), setAlto(1), setArrastra(false)
   }, [esc, sid]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const e = sc.current!
@@ -162,7 +196,7 @@ function Cancha({ route, tab, setTab, children }: { route: Route; tab: Tab; setT
     if (esc === 'analisis') go(view === 'zonas' ? CAMS.zonas : view === 'arcos' ? CAMS[cam ?? 'arcos'] : CAMS.lejos)
     else if (esc === 'cargar' && z) go({ p: [lerp(z.x, 35, 0.15), z.y + 25, 23], t: [z.x, z.y - 3, 0], f: 1, o: 0.42 })
     else go(esc === 'otra' ? CAMS.lejos : CAMS[esc], esc === 'cargar' ? { type: 'spring', stiffness: 100, damping: 20 } : undefined)
-    e.ball = esc === 'inicio' ? { p: [35, 22, 0.5], r: 0.12 } : null
+    e.ball = esc === 'inicio' ? { p: [32, 11, 0.5], r: 0.12 } : null
     e.trail = []
   }, [esc, view, zoom, !shot]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -176,7 +210,7 @@ function Cancha({ route, tab, setTab, children }: { route: Route; tab: Tab; setT
       val('arcs', 1, { duration: 1.7, delay: 0.3, ease: 'easeInOut' })
     } else val('arcs', 0, { duration: 0.25 })
   }, [esc, view, arc, eks]) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => setSel(null), [filter, view])
+  useEffect(() => (setSel(null), setSinTabs(false)), [filter, view])
   useEffect(() => {
     if (!toast) return
     const t = setTimeout(() => setToast(null), 4500)
@@ -196,56 +230,65 @@ function Cancha({ route, tab, setTab, children }: { route: Route; tab: Tab; setT
     }
   }, [esc])
 
-  // Vuelo de la pelota. Un toque en cualquier lado lo saltea: la patada ya está guardada.
+  // Cinemática de la patada. Un toque en cualquier lado la saltea: la patada ya está guardada.
   useEffect(() => {
     const k = shot
     if (!k) return
     const e = sc.current!
     const q = { x: e.X(k.x), y: k.y }
-    const to = endOf(k.result, 0.2)
-    const d = norm([q.x - 35, q.y, 0])
-    const T = rm ? 0.01 : 1
-    const W = rm ? 0 : 0.4
-    val('marks', 0, { duration: 0.15 })
+    const film = filmar(q, k.result, pitch.postGap / 2, azarDe(k.id))
+    const { cuadros, golpe, llega, marca, piques } = film
+    const n = cuadros.length - 1
+    let dijo = false
+    val('marks', 0, { duration: 0.2 })
     e.hide = k.id
-    e.ball = { p: [q.x, q.y, 0.5], r: 0 }
-    e.trail = []
-    go({ p: [q.x + d[0] * 13, q.y + d[1] * 13, 4.5], t: [35, 0, 7.5], f: 1.45, o: 0.4 }, { duration: 0.42, ease: [0.3, 0, 0.1, 1] })
-    const a = animate(0, 1, {
-      duration: T,
-      delay: W + 0.03,
-      ease: [0.25, 0.4, 0.6, 1],
-      onUpdate: (t) => {
-        const p = flight(q, to, t)
-        const g = Math.min(1, Math.max(0, t)) ** 1.4
-        p[2] += 0.5 * (1 - t)
-        e.ball = { p, r: -t * 14 }
-        e.trail = [...e.trail.slice(-26), p]
-        e.cam = { p: [lerp(q.x + d[0] * 13, lerp(q.x, 35, 0.6), g), lerp(q.y + d[1] * 13, 19, g), lerp(4.5, 5.5, g)], t: [35, 0, 7.5], f: 1.45, o: 0.4 }
-        e.dirty = true
-      },
-    })
-    const lit = window.setTimeout(() => {
-      if (k.result !== 'adentro') return
-      e.flash = 1
-      val('flash', 0, { duration: 0.7 })
-    }, (W + T * 0.96) * 1000)
+    e.tee = k.tee ? [q.x, q.y, 0.12] : null
+    camRun.current?.stop()
+    const c0 = e.cam
+    const poner = (i: number) => {
+      const a = Math.min(n, Math.floor(i))
+      const c = cuadros[a]
+      const d = cuadros[Math.min(n, a + 1)]
+      const f = i - a
+      const mid = (x: V3, y: V3) => x.map((v, j) => lerp(v, y[j], f)) as V3
+      const w = golpe ? Math.min(1, i / (golpe * 0.85)) : 1
+      const z = w * w * (3 - 2 * w)
+      const cam: Cam = { p: mid(c.cam.p, d.cam.p), t: mid(c.cam.t, d.cam.t), f: lerp(c.cam.f, d.cam.f, f), o: lerp(c.cam.o, d.cam.o, f) }
+      e.cam = z < 1 ? { p: c0.p.map((v, j) => lerp(v, cam.p[j], z)) as V3, t: c0.t.map((v, j) => lerp(v, cam.t[j], z)) as V3, f: lerp(c0.f, cam.f, z), o: lerp(c0.o, cam.o, z) } : cam
+      const p = mid(c.p, d.p)
+      e.ball = { p, r: lerp(c.r, d.r, f) }
+      e.trail = a > golpe ? [...cuadros.slice(Math.max(golpe, a - 34), a + 1).map((x) => x.p), p] : []
+      const t = lerp(c.t, d.t, f)
+      e.pasto = piques.map((x) => ({ p: x.p, e: (t - x.t) / 0.55 })).filter((x) => x.e > 0 && x.e < 1)
+      e.guia = z
+      if (a > golpe + 18) e.tee = null
+      e.paso = i >= llega ? { p: marca, r: k.result, a: (i - llega) / 14 } : null
+      if (i >= llega && !dijo) {
+        dijo = true
+        setPaso(true)
+        if (k.result === 'adentro') {
+          e.flash = 1
+          val('flash', 0, { duration: 1.1 })
+        }
+      }
+      e.dirty = true
+    }
+    const a = rm ? null : animate(0, n, { duration: n / FPS, ease: 'linear', onUpdate: poner })
+    if (rm) poner(llega + 14)
     const stopAll = () => {
-      a.stop()
-      clearTimeout(lit)
+      a?.stop()
       clearTimeout(over)
       skip.current = undefined
     }
     const end = () => {
       stopAll()
-      e.ball = null
-      e.trail = []
-      e.hide = null
+      Object.assign(e, { ball: null, trail: [], hide: null, tee: null, paso: null, pasto: [], guia: 0 })
+      setPaso(false)
       setShot(null)
       setToast(k)
       val('marks', 1, { delay: 0.12 })
     }
-    const over = window.setTimeout(end, (W + T + 0.6) * 1000)
+    const over = window.setTimeout(end, rm ? 1200 : (n / FPS + 0.35) * 1000)
     skip.current = end
     return stopAll
   }, [shot?.id]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -273,6 +316,17 @@ function Cancha({ route, tab, setTab, children }: { route: Route; tab: Tab; setT
     setToast(null)
     setShot(k)
   }
+  /** Si el punto queda debajo del panel de resultados, sube la cancha */
+  const despejar = (p: Punto) => {
+    const e = sc.current!
+    const y = e.at([e.X(p.x), p.y, 0])[1]
+    const tope = e.H - 350
+    if (y > tope) go({ ...e.cam, o: e.cam.o - (y - tope) / e.H }, { type: 'spring', stiffness: 140, damping: 22 })
+  }
+  const volver = () => {
+    setPend(null)
+    if (!zoom) go(CAMS.cargar)
+  }
   const aim = () => {
     sc.current!.ret = 0
     val('ret', 1, RETICLE)
@@ -288,6 +342,7 @@ function Cancha({ route, tab, setTab, children }: { route: Route; tab: Tab; setT
     }
     aim()
     setPend({ x: k.x, y: k.y })
+    despejar({ x: k.x, y: k.y })
   }
 
   /* Gestos sobre la cancha: marcar, girar la cámara y acercar */
@@ -319,6 +374,7 @@ function Cancha({ route, tab, setTab, children }: { route: Route; tab: Tab; setT
     if (tryOn) q.x = tryX!
     if (first) aim()
     dragging.current = true
+    setArrastra(true)
     setPend(q)
   }
   const down = (e: PE<HTMLCanvasElement>) => {
@@ -342,9 +398,11 @@ function Cancha({ route, tab, setTab, children }: { route: Route; tab: Tab; setT
         start.current.moved = true
         setCam(null)
         setTurned(true)
+        setAlto(0)
       }
       if (f.size === 2) {
         if (!turned) setTurned(true)
+        if (alto) setAlto(0)
         const o = [...f].find(([id]) => id !== e.pointerId)![1]
         sc.current!.pinch(Math.hypot(p.x - o.x, p.y - o.y) / Math.max(1, Math.hypot(old.x - o.x, old.y - o.y)))
       } else if (start.current.moved) sc.current!.turn(p.x - old.x, p.y - old.y)
@@ -355,11 +413,17 @@ function Cancha({ route, tab, setTab, children }: { route: Route; tab: Tab; setT
     fingers.current.delete(e.pointerId)
     if (fingers.current.size) return
     dragging.current = false
+    setArrastra(false)
+    if (esc === 'cargar' && sc.current!.pend) despejar(sc.current!.pend)
+    if (esc === 'inicio' && !cancelled) setBajo(!bajo), setSinTabs(false)
     if (!orbits) return
     if (rm) sc.current!.vy = 0
     if (!cancelled && !start.current.moved && view === 'zonas') {
       const z = sc.current!.zoneHit(start.current.x, start.current.y)
       setSel(z === sel ? null : z)
+      if (z) setAlto(1)
+    } else if (!cancelled && !start.current.moved) {
+      setAlto(alto ? 0 : 1)
     }
   }
   const pickCam = (c: Camara) => {
@@ -389,17 +453,17 @@ function Cancha({ route, tab, setTab, children }: { route: Route; tab: Tab; setT
             : 'Tocá desde dónde se patea'
 
   return (
-    <div className="m-stage" onPointerDownCapture={(e) => { if (shot && skip.current) { e.preventDefault(); e.stopPropagation(); skip.current() } }}>
+    <div className={`m-stage${sinTabs || (esc === 'analisis' && !alto) ? ' sin-tabs' : ''}`} onScrollCapture={alScrollear} onPointerDownCapture={(e) => { if (shot && skip.current) { e.preventDefault(); e.stopPropagation(); skip.current() } }}>
       <canvas ref={cv} role="img" aria-label="Cancha en 3D" onPointerDown={down} onPointerMove={move} onPointerUp={(e) => up(e)} onPointerCancel={(e) => up(e, true)} />
       <AnimatePresence custom={dir.current} initial={false}>
         {esc === 'inicio' && (
           <m.section key="inicio" className="m-lay" {...layer}>
-            <Inicio />
+            <Inicio bajo={bajo} setBajo={(b) => (setBajo(b), setSinTabs(false))} />
           </m.section>
         )}
         {esc === 'analisis' && (
           <m.section key="analisis" className="m-lay" {...layer}>
-            <Analisis {...{ eks, sum, filter, setFilter, view, setView, arc, setArc, sel, cam, frac, setFrac }} setCam={pickCam} />
+            <Analisis {...{ eks, sum, filter, setFilter, view, setView, arc, setArc, sel, cam, frac, setFrac, alto, setAlto }} setCam={pickCam} />
           </m.section>
         )}
         {esc === 'otra' && (
@@ -465,6 +529,7 @@ function Cancha({ route, tab, setTab, children }: { route: Route; tab: Tab; setT
                 />
                 {isMatch && <Seg id="hf" sm label="Tiempo" v={half} set={setHalf} o={[['1', '1T'], ['2', '2T']]} />}
               </div>
+              <Tramo open={!pend}>
               <div className="m-tools">
                 <button
                   aria-pressed={tryOn}
@@ -491,9 +556,10 @@ function Cancha({ route, tab, setTab, children }: { route: Route; tab: Tab; setT
                   </button>
                 )}
               </div>
+              </Tramo>
             </m.div>
             <m.div className="m-panel m-load" initial={{ y: 80 }} animate={{ y: 0 }} transition={SOFT}>
-              {toast ? (
+              {toast && !pend ? (
                 <m.div key={toast.id} className="m-toast" role="status" initial={{ y: 14, opacity: 0 }} animate={{ y: 0, opacity: 1 }}>
                   <span>
                     {RESULT_LABEL[toast.result]}
@@ -504,6 +570,7 @@ function Cancha({ route, tab, setTab, children }: { route: Route; tab: Tab; setT
               ) : (
                 <p className="m-hint">{hint}</p>
               )}
+              <Tramo open={!!pend && !arrastra}>
               <div className="m-read">
                 {[
                   [g ? `${g.distance.toFixed(1)} m` : '–', 'distancia'],
@@ -532,14 +599,16 @@ function Cancha({ route, tab, setTab, children }: { route: Route; tab: Tab; setT
                   Otro error
                 </button>
               </div>
+              <button className="m-link" onClick={volver}>Cancelar</button>
+              </Tramo>
             </m.div>
           </m.section>
         )}
       </AnimatePresence>
 
       <AnimatePresence>
-        {shot && (
-          <m.div key={shot.id} className={`m-word${WORD[shot.result].length > 9 ? ' lg' : ''}`} initial={{ opacity: 0, scale: 0.7, y: 30 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, transition: { duration: 0.1 } }} transition={{ ...SP, delay: 1.18 }}>
+        {shot && paso && (
+          <m.div key={shot.id} className={`m-word${WORD[shot.result].length > 9 ? ' lg' : ''}`} initial={{ opacity: 0, scale: 0.7, y: 30 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, transition: { duration: 0.1 } }} transition={SP}>
             {WORD[shot.result]}
             <small>
               {kickGeometry(shot.x, shot.y, pitch).distance.toFixed(0)} metros
@@ -551,7 +620,7 @@ function Cancha({ route, tab, setTab, children }: { route: Route; tab: Tab; setT
       {shot && <span className="m-skip">Tocá para saltear</span>}
       {esc === 'analisis' && view === 'arcos' && !turned && eks.length > 0 && <span className="m-tip">Arrastrá para girar, pellizcá para acercar</span>}
 
-      <m.nav className="m-tabs" aria-label="Secciones" initial={false} animate={{ y: route.name === 'tabs' ? 0 : 140 }} transition={SOFT}>
+      <m.nav className="m-tabs" aria-label="Secciones" initial={false} animate={{ y: route.name === 'tabs' && !sinTabs && (esc !== 'analisis' || alto) ? 0 : 140 }} transition={SOFT}>
         <div>
           {TABS.map((t) => (
             <button key={t.tab} className={tab === t.tab ? 'on' : ''} aria-current={tab === t.tab ? 'page' : undefined} onClick={() => setTab(t.tab)}>

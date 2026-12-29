@@ -7,16 +7,17 @@ import t1 from '../assets/text1.png'
 import t2 from '../assets/text2.png'
 import { ImportCard } from '../screens/Import'
 import { applyFilter, defaultFilter } from '../filter'
-import { pct, sessionPoints, weekly } from '../stats'
+import { sessionPoints } from '../stats'
 import { IEdit, IMore, ITrash } from '../icons'
 import { SESSION_LABEL, type Session } from '../types'
-import { Hoja, Num } from './piezas'
+import { Hoja, Num, Titular, Tramo, useDeslizar } from './piezas'
 
 export const titleOf = (s: Session) => (s.type === 'entrenamiento' ? SESSION_LABEL[s.type] : s.opponent ? `vs. ${s.opponent}` : SESSION_LABEL[s.type])
 export const dayOf = (iso: string) => fmtDate(iso, { weekday: 'short', day: 'numeric', month: 'short' }).replace(/\./g, '')
 const mask = (src: string, r: number, h: number) => ({ height: h, width: h * r, WebkitMaskImage: `url(${src})`, maskImage: `url(${src})` })
 
-export default function Inicio() {
+export default function Inicio({ bajo, setBajo }: { bajo: boolean; setBajo: (b: boolean) => void }) {
+  const deslizar = useDeslizar((d) => d < 0 !== bajo && setBajo(d < 0))
   const { data, dispatch } = useStore()
   const nav = useNav()
   const [menu, setMenu] = useState<string | null>(null)
@@ -39,7 +40,6 @@ export default function Inicio() {
       })
   }, [data])
   const made = all.filter((k) => k.good).length
-  const w = weekly(all)
   const sel = rows.find((r) => r.s.id === menu)
   const demo = data.sessions.some((s) => s.demo)
 
@@ -54,20 +54,16 @@ export default function Inicio() {
         </div>
         <Escudo size={38} />
       </header>
-      <div className="m-panel m-home">
-        {all.length > 0 && (
-          <div className="m-tot">
-            <strong>
-              <Num v={Math.round((made / all.length) * 100)} suffix="%" />
-            </strong>
-            <p>
-              {made} adentro
-              <br />
-              de {all.length} patadas
-            </p>
-            <Linea w={w} />
-          </div>
-        )}
+      {all.length > 0 && <Titular label="Tu acierto" p={Math.round((made / all.length) * 100)} made={made} n={all.length} />}
+      <div className="m-panel m-home" {...deslizar}>
+        <button className="m-grabz" aria-expanded={!bajo} aria-label={bajo ? 'Ver las sesiones' : 'Bajar el panel'} onClick={() => setBajo(!bajo)}>
+          <b className="m-grab" />
+        </button>
+        <div className="m-tit" onClick={() => bajo && setBajo(false)}>
+          <h2>Sesiones</h2>
+          <small>{rows.length}</small>
+        </div>
+        <Tramo open={!bajo}>
         <div className="m-list">
           {demo && (
             <div className="m-demo">
@@ -107,6 +103,7 @@ export default function Inicio() {
             </div>
           ))}
         </div>
+        </Tramo>
       </div>
       <Hoja open={!!sel} close={() => setMenu(null)} title={sel ? `${titleOf(sel.s)}, ${dayOf(sel.s.date)}` : ''}>
         {sel && (
@@ -131,17 +128,5 @@ export default function Inicio() {
         )}
       </Hoja>
     </>
-  )
-}
-
-function Linea({ w }: { w: ReturnType<typeof weekly> }) {
-  if (w.length < 2) return null
-  const x = (i: number) => 6 + (i * 84) / (w.length - 1)
-  const y = (p: number) => 40 - p * 36
-  return (
-    <svg width="96" height="44" role="img" aria-label="Acierto por semana">
-      <m.path d={w.map((p, i) => `${i ? 'L' : 'M'}${x(i)} ${y(pct(p.cell))}`).join('')} fill="none" stroke="#fff" strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 0.9, delay: 0.3 }} />
-      <circle cx={x(w.length - 1)} cy={y(pct(w[w.length - 1].cell))} r={4} fill="#fff" />
-    </svg>
   )
 }

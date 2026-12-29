@@ -1,3 +1,4 @@
+import { LADO, pelota } from './pelota'
 import { animate } from 'motion/react'
 import type { Kick, Pitch, Result } from '../types'
 import { BANDS, SIDES, type Band, type EKick, type Side } from '../geo'
@@ -16,15 +17,26 @@ function zoneAt(side: Side, band: Band) {
 export type V3 = [number, number, number]
 export type Cam = { p: V3; t: V3; f: number; o: number }
 export const CAMS: Record<string, Cam> = {
-  inicio: { p: [35, 47, 2.6], t: [35, 0, 7.6], f: 1.35, o: 0.27 },
+  inicio: { p: [27, 48, 2.6], t: [27, 0, 7.6], f: 1.35, o: 0.29 }, // la H a la derecha: a la izquierda va el número
   cargar: { p: [35, 74, 52], t: [35, 25, 0], f: 0.96, o: 0.4 },
-  zonas: { p: [6, 84, 66], t: [35, 23, 3], f: 1.12, o: 0.4 },
-  arcos: { p: [66, 72, 19], t: [35, 12, 4], f: 1.0, o: 0.4 },
+  zonas: { p: [6, 84, 66], t: [35, 23, 3], f: 1.12, o: 0.45 },
+  arcos: { p: [66, 72, 19], t: [35, 12, 4], f: 1.0, o: 0.46 },
   lejos: { p: [35, 95, 30], t: [35, 0, 8], f: 1.2, o: 0.2 },
   palos: { p: [35, -22, 17], t: [35, 17, 2], f: 0.8, o: 0.4 },
   costado: { p: [104, 14, 17], t: [35, 14, 4], f: 1.0, o: 0.4 },
   arriba: { p: [35, 29, 92], t: [35, 24, 0], f: 1.05, o: 0.4 },
   atras: { p: [35, 92, 21], t: [35, 12, 4], f: 1.15, o: 0.4 },
+}
+// Luz del estadio según la hora, siempre dentro del bordó para que el texto blanco se lea
+export type Luz = { cielo: [string, string, string]; pasto: [string, string]; torres: number }
+const LUZ: Record<'noche' | 'atardecer' | 'dia', Luz> = {
+  noche: { cielo: ['#080506', '#1c0810', '#5a1326'], pasto: ['#380c19', '#4a1020'], torres: 0.8 },
+  atardecer: { cielo: ['#14070c', '#431020', '#a83f5c'], pasto: ['#451020', '#5a1629'], torres: 0.55 },
+  dia: { cielo: ['#2c0f18', '#5c2233', '#b05f74'], pasto: ['#581a2b', '#6d2438'], torres: 0.12 },
+}
+export function luzDe(d: Date): Luz {
+  const h = d.getHours() + d.getMinutes() / 60
+  return h >= 7.5 && h < 17.5 ? LUZ.dia : (h >= 17.5 && h < 20.5) || (h >= 6 && h < 7.5) ? LUZ.atardecer : LUZ.noche
 }
 // Colores tomados del logo del club
 const BO = '#5e1426', NE = '#000000', BL = '#ffffff'
@@ -61,8 +73,10 @@ type Z = { side: Side; band: Band; n: number; made: number; h: number; p: number
 export type ArcSet = 'todas' | 'adentro' | 'erradas'
 export class Scene {
   cam: Cam = { ...CAMS.inicio }; W = 390; H = 844; dpr = 2; ctx: CanvasRenderingContext2D; glow: HTMLCanvasElement
-  rise = 0; arcs = 0; marks = 0; flash = 0; data: Vista = { eks: [], ks: [], min: 5 }; w = 70; half = 50; gap = 2.8; arcSet: ArcSet = 'todas'; label: 'pct' | 'frac' = 'frac'; sel: string | null = null; hide: string | null = null
+  luz: Luz = luzDe(new Date()); rise = 0; arcs = 0; marks = 0; flash = 0; data: Vista = { eks: [], ks: [], min: 5 }; w = 70; half = 50; gap = 2.8; arcSet: ArcSet = 'todas'; label: 'pct' | 'frac' = 'frac'; sel: string | null = null; hide: string | null = null
   ball: { p: V3; r: number } | null = null; trail: V3[] = []; dirty = true
+  /** Cinemática: tee, por dónde pasó la pelota y el pasto que levanta */
+  tee: V3 | null = null; paso: { p: V3; r: Result; a: number } | null = null; pasto: { p: V3; e: number }[] = []; guia = 0
   pend: { x: number; y: number } | null = null; tryX: number | null = null; ret = 1; edit = false
   zs = new Map<string, Z>(); zt: { stop: () => void } | null = null
   r: V3 = [1, 0, 0]; u: V3 = [0, 0, 1]; f: V3 = [0, -1, 0]
@@ -133,31 +147,36 @@ export class Scene {
   draw() {
     const c = this.ctx, { W, H } = this; this.basis(); c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0)
     const l = Math.hypot(this.f[0], this.f[1]) || 1, hz = this.at([this.cam.p[0] + (this.f[0] / l) * 500, this.cam.p[1] + (this.f[1] / l) * 500, 0])[1]
-    const g = c.createLinearGradient(0, Math.min(0, hz - 400), 0, Math.max(40, hz)); g.addColorStop(0, '#080506'); g.addColorStop(0.6, '#1c0810'); g.addColorStop(1, '#5a1326')
+    const g = c.createLinearGradient(0, Math.min(0, hz - 400), 0, Math.max(40, hz)); this.luz.cielo.forEach((k, i) => g.addColorStop([0, 0.6, 1][i], k))
     c.fillStyle = g; c.fillRect(0, 0, W, H)
+    const sc = c.createLinearGradient(0, 0, 0, 150); sc.addColorStop(0, 'rgba(18,6,10,.6)'); sc.addColorStop(1, 'rgba(18,6,10,0)'); c.fillStyle = sc; c.fillRect(0, 0, W, 150)
     for (const st of STANDS) {
       if (st.q.every((p) => this.view(p)[2] < 1)) continue
       this.poly(st.q, '#14080c')
       for (const k of st.dots) { const v = this.view(k.p); if (v[2] < 1) continue; const [sx, sy] = this.scr(v); if (sx < 0 || sx > W || sy < 0 || sy > H) continue; c.fillStyle = k.c; const z = Math.min(5, (this.F * 0.42) / v[2]); c.fillRect(sx, sy, z, z) }
     }
-    for (const t of TOWERS) { const v = this.view(t); if (v[2] < 8) continue; this.line([t[0], t[1], 0], [t[0], t[1], 24], '#241016', 0.5); const [sx, sy] = this.scr(v), R = 60 + this.flash * 90; c.globalAlpha = Math.min(1, 0.8 + this.flash); c.drawImage(this.glow, sx - R, sy - R, 2 * R, 2 * R); c.globalAlpha = 1; c.fillStyle = '#fff'; for (let i = -2; i < 3; i++) c.fillRect(sx + i * 5 - 1.5, sy - 2, 3.5, 3.5) }
+    for (const t of TOWERS) { const v = this.view(t); if (v[2] < 8) continue; this.line([t[0], t[1], 0], [t[0], t[1], 24], '#241016', 0.5); const [sx, sy] = this.scr(v), R = 60 + this.flash * 90; c.globalAlpha = Math.min(1, this.luz.torres + this.flash); c.drawImage(this.glow, sx - R, sy - R, 2 * R, 2 * R); c.globalAlpha = 1; c.fillStyle = '#fff'; for (let i = -2; i < 3; i++) c.fillRect(sx + i * 5 - 1.5, sy - 2, 3.5, 3.5) }
     this.poly([[X0, Y0, 0], [X1, Y0, 0], [X1, Y1, 0], [X0, Y1, 0]], '#16070c')
     const a = 35 - this.w / 2, b = 35 + this.w / 2, h = this.half, end = 2 * h
-    for (let y = -6, i = 0; y < end; y += 7, i++) this.poly([[a, y, 0], [b, y, 0], [b, Math.min(end, y + 7), 0], [a, Math.min(end, y + 7), 0]], i % 2 ? '#4a1020' : '#380c19')
+    for (let y = -6, i = 0; y < end; y += 7, i++) this.poly([[a, y, 0], [b, y, 0], [b, Math.min(end, y + 7), 0], [a, Math.min(end, y + 7), 0]], this.luz.pasto[i % 2])
     const L = 'rgba(255,255,255,.62)', D = 'rgba(255,255,255,.3)'
     for (const y of [-6, 0, 22, h, end - 22, end]) this.line([a, y, 0], [b, y, 0], L, 0.22)
     for (const x of [a, b]) this.line([x, -6, 0], [x, end, 0], L, 0.22)
     for (const y of [5, h - 10]) for (let x = a; x < b; x += 3) this.line([x, y, 0], [x + 1.5, y, 0], D, 0.18)
     for (const x of [a + 5, a + 15, b - 15, b - 5]) for (let y = 5; y < h + 10; y += 3) this.line([x, y, 0], [x, y + 1.5, 0], D, 0.18)
     if (this.flash > 0) this.poly([[(35 - this.gap), 0, 3], [(35 + this.gap), 0, 3], [(35 + this.gap), 0, TOP], [(35 - this.gap), 0, TOP]], `rgba(255,255,255,${this.flash * 0.45})`)
+    const atras = !!this.ball && this.ball.p[1] < -0.05 // ya pasó: los palos la tapan
+    if (this.tee) { const [x, y, z] = this.tee; this.poly([[x - 0.17, y, 0], [x + 0.17, y, 0], [x + 0.09, y, z], [x - 0.09, y, z]], '#e9e3e4') }
+    if (this.guia > 0) for (const k of [-1, 1]) this.line([35 + k * this.gap, 0, TOP], [35 + k * this.gap, 0, TOP + 14], `rgba(255,255,255,${0.16 * this.guia})`, 0.08)
+    if (atras) this.pelotaYEstela()
     const behind = this.cam.p[1] < 0 // desde atrás de los palos, la H va por delante de todo
     if (!behind) this.posts()
     if (this.arcs > 0) this.drawArcs()
     if (this.rise > 0) this.drawZones()
     if (behind) this.posts()
     if (this.marks > 0) this.drawMarks()
-    for (let i = 1; i < this.trail.length; i++) this.line(this.trail[i - 1], this.trail[i], `rgba(255,255,255,${(i / this.trail.length) * 0.6})`, 0.3 * (i / this.trail.length), 'round')
-    if (this.ball) this.drawBall(this.ball)
+    if (!atras) this.pelotaYEstela()
+    if (this.paso) this.drawPaso(this.paso)
     const v = c.createLinearGradient(0, H * 0.45, 0, H); v.addColorStop(0, 'rgba(8,5,6,0)'); v.addColorStop(1, 'rgba(8,5,6,.92)'); c.fillStyle = v; c.fillRect(0, H * 0.45, W, H)
   }
   drawArcs() {
@@ -208,11 +227,29 @@ export class Scene {
     }
     c.globalAlpha = 1
   }
+  pelotaYEstela() {
+    const c = this.ctx
+    for (const { p, e } of this.pasto) for (let i = 0; i < 9; i++) {
+      const a = i * 2.4, k = 1 - (1 - e) ** 2, [x, y] = this.at([p[0] + Math.cos(a) * k * (0.5 + (i % 3) * 0.35), p[1] + Math.sin(a) * k * 0.7, Math.max(0, (0.5 + (i % 4) * 0.35) * 4 * e * (1 - e))])
+      c.fillStyle = `rgba(214,170,182,${0.75 * (1 - e)})`; c.beginPath(); c.arc(x, y, 1.2 + (i % 3) * 0.7, 0, 7); c.fill()
+    }
+    const n = this.trail.length
+    for (let i = 1; i < n; i++) this.line(this.trail[i - 1], this.trail[i], `rgba(255,255,255,${(i / n) ** 2 * 0.42})`, 0.26 * (i / n))
+    if (this.ball) this.drawBall(this.ball)
+  }
+  /** Deja marcado por dónde pasó, pegó o picó, y cuánto le faltó */
+  drawPaso({ p, r, a }: { p: V3; r: Result; a: number }) {
+    const c = this.ctx, bien = r === 'adentro', col = bien ? '#fff' : '#ff6f93', v = this.view(p); if (v[2] < 1 || a <= 0) return
+    const [x, y] = this.scr(v), R = lerp(46, 17, Math.min(1, a))
+    c.globalAlpha = Math.min(1, a * 1.4); c.strokeStyle = col; c.lineWidth = 3
+    const suelo = r === 'corta', to: V3 | null = suelo ? [p[0], 0, 0] : r === 'izquierda' ? [35 - this.gap, 0, p[2]] : r === 'derecha' ? [35 + this.gap, 0, p[2]] : r === 'otro' ? [p[0], 0, 3] : null
+    if (to) { const [tx, ty] = this.at(to); c.setLineDash([7, 6]); c.lineWidth = 2.4; c.beginPath(); c.moveTo(x, y); c.lineTo(lerp(x, tx, Math.min(1, a)), lerp(y, ty, Math.min(1, a))); c.stroke(); c.setLineDash([]); c.lineWidth = 3 }
+    c.beginPath(); c.ellipse(x, y, R, suelo ? R * 0.42 : R, 0, 0, 7); c.stroke(); c.globalAlpha = 1
+  }
   drawBall(b: { p: V3; r: number }) {
     const c = this.ctx, v = this.view(b.p); if (v[2] < 0.5) return
-    const [x, y] = this.scr(v), z = Math.max(6, Math.min(60, (this.F * 0.62) / v[2])), s = this.view([b.p[0], b.p[1], 0])
-    if (s[2] > 0.5) { const [gx, gy] = this.scr(s); c.fillStyle = 'rgba(0,0,0,.4)'; c.beginPath(); c.ellipse(gx, gy, z * 0.8, z * 0.25, 0, 0, 7); c.fill() }
-    c.save(); c.translate(x, y); c.rotate(b.r); c.beginPath(); c.ellipse(0, 0, z * 0.58, z, 0, 0, 7); c.fillStyle = '#fff'; c.fill(); c.clip()
-    c.fillStyle = BO; c.fillRect(-z, -z * 0.72, 2 * z, z * 0.22); c.fillRect(-z, z * 0.5, 2 * z, z * 0.22); c.strokeStyle = '#000'; c.lineWidth = Math.max(0.8, z * 0.06); c.beginPath(); c.moveTo(0, -z * 0.3); c.lineTo(0, z * 0.3); for (const i of [-0.2, 0, 0.2]) { c.moveTo(-z * 0.14, i * z); c.lineTo(z * 0.14, i * z) } c.stroke(); c.restore()
+    const [x, y] = this.scr(v), z = Math.max(15, Math.min(80, (this.F * 0.5) / v[2])), s = this.view([b.p[0], b.p[1], 0])
+    if (s[2] > 0.5) { const [gx, gy] = this.scr(s); const alto = Math.max(0, b.p[2]), sz = z * (0.75 + alto * 0.05); c.fillStyle = `rgba(0,0,0,${Math.max(0.16, 0.55 - alto * 0.04)})`; c.beginPath(); c.ellipse(gx, gy, sz, sz * 0.24, 0, 0, 7); c.fill() }
+    c.imageSmoothingQuality = 'high'; const k = z * LADO; c.drawImage(pelota(b.r), x - k / 2, y - k / 2, k, k)
   }
 }
