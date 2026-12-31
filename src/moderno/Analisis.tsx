@@ -3,12 +3,11 @@ import * as m from 'motion/react-m'
 import { useStore } from '../store'
 import { fmtDate, useNav } from '../ui'
 import { activeFilterCount, defaultFilter, PERIOD_LABEL, SCOPE_LABEL, type Filter, type Period, type Scope } from '../filter'
-import { BANDS, BAND_LABEL, SIDES, SIDE_LABEL, WIND_REL_LABEL, bandOf, kickGeometry, sideOf, type Band, type EKick, type Side, type WindRel } from '../geo'
+import { BANDS, BAND_LABEL, SIDES, SIDE_LABEL, WIND_REL_LABEL, type Band, type EKick, type Side, type WindRel } from '../geo'
 import { fmtPct, pct, weekly, type Cell, type Summary } from '../stats'
 import { IChevron, IFile, IFilter } from '../icons'
 import { KICK_LABEL, SESSION_LABEL, type KickType, type SessionType } from '../types'
 import { Bars, Hoja, Num, Seg, SLIDE, SP, Titular, Tramo, useDeslizar, useInerte } from './piezas'
-import PitchView from '../components/Pitch'
 import { MAX_ARCS, type ArcSet } from './scene'
 
 export type Vista3 = 'zonas' | 'arcos' | 'tabla' | 'tiempo'
@@ -30,16 +29,13 @@ interface Props {
   setFrac: (f: 'pct' | 'frac') => void
   /** 0 = despejado, 1 = lo justo, 2 = todos los datos */
   mapa: boolean
-  setSel: (z: string | null) => void
   alto: 0 | 1 | 2
   setAlto: (a: 0 | 1 | 2) => void
 }
 
-export default function Analisis({ eks, sum, filter: f, setFilter, view, setView, arc, setArc, sel, cam, setCam, frac, setFrac, alto, setAlto, mapa, setSel }: Props) {
+export default function Analisis({ eks, sum, filter: f, setFilter, view, setView, arc, setArc, sel, cam, setCam, frac, setFrac, alto, setAlto, mapa }: Props) {
   const nav = useNav()
   const { data, dispatch } = useStore()
-  const plano = mapa && view === 'zonas'
-  const pitch = data.settings.defaultPitch
   const set = (p: Partial<Filter>) => setFilter({ ...f, ...p })
   const [sheet, setSheet] = useState(false)
   const lleno = view === 'tabla' || view === 'tiempo'
@@ -82,37 +78,9 @@ export default function Analisis({ eks, sum, filter: f, setFilter, view, setView
         </div>
       </m.div>
 
-      <m.div className={`m-an-hero fila${alto ? '' : ' solo'}`} initial={false} animate={{ opacity: has && !more && !lleno && !plano ? 1 : 0 }}>
+      <m.div className={`m-an-hero fila${alto ? '' : ' solo'}`} initial={false} animate={{ opacity: has && !more && !lleno ? 1 : 0 }}>
         <Titular label={f.scope === 'drop' ? 'Acierto en drops' : 'Tu acierto'} p={Math.round(pct(sum.total) * 100)} made={sum.total.made} n={sum.total.n} />
       </m.div>
-      {plano && has && (
-        <m.div className={`m-heat${alto ? '' : ' solo'}`} initial={{ opacity: 0 }} animate={{ opacity: more ? 0 : 1 }}>
-          <p>
-            <b>{fmtPct(sum.total)}</b> {sum.total.made} de {sum.total.n} patadas
-            <button className="m-chip" aria-pressed={f.showKicks} onClick={() => set({ showKicks: !f.showKicks })}>Patadas</button>
-          </p>
-          <PitchView
-            pitch={pitch}
-            compact
-            zones={sum.zones}
-            minAttempts={f.minAttempts}
-            showMarks={f.showKicks}
-            labelMode={frac}
-            marks={eks.map((k) => ({ id: k.kick.id, x: pitch.width / 2 + k.dx, y: k.y, result: k.result }))}
-            onTap={(x, y) => {
-              const g = kickGeometry(x, Math.max(0.5, y), pitch)
-              const id = `${sideOf(g.signedAngle)}|${bandOf(g.distance)}`
-              setSel(id === sel || !sum.zones.get(id)?.n ? null : id)
-              if (!alto) setAlto(1)
-            }}
-          />
-          <div className="m-ley">
-            {([['bad', '0–25%'], ['low', '25–50%'], ['mid', '50–75%'], ['good', '75–100%']] as const).map(([c, l]) => (
-              <span key={c}><i style={{ background: `var(--z-${c})` }} />{l}</span>
-            ))}
-          </div>
-        </m.div>
-      )}
       <div className="m-panel m-an" {...deslizar}>
         <button className="m-grabz" aria-expanded={alto > 0} aria-label={alto === 0 ? 'Subir el panel' : alto === 1 && !lleno ? 'Ver todos los datos' : 'Bajar el panel'} onClick={() => (alto === 0 ? setAlto(1) : alto === 1 && !lleno ? setAlto(2) : setAlto(lleno ? 0 : 1))}>
           <b className="m-grab" />
@@ -152,8 +120,14 @@ export default function Analisis({ eks, sum, filter: f, setFilter, view, setView
             <Seg id="vw" sm label="Vista" v={view} set={setView} o={[['zonas', 'Zonas'], ['arcos', 'Trayectorias'], ['tabla', 'Tabla'], ['tiempo', 'Evolución']]} />
           </div>
           {view === 'zonas' && has && (
-            <div className="m-vw">
+            <div className={`m-vw${mapa ? ' cal' : ''}`}>
               <Seg id="zo" sm label="Cómo ver las zonas" v={mapa ? 'mapa' : 'barras'} set={(zonas) => dispatch({ t: 'settings', s: { zonas } })} o={[['barras', 'Barras 3D'], ['mapa', 'Mapa de calor']]} />
+              {mapa && (
+                <>
+                  <button className="m-chip" aria-pressed={f.showKicks} onClick={() => set({ showKicks: !f.showKicks })}>Patadas</button>
+                  {!z && <p className="m-esc"><u />Pocas<span>0%</span><i /><span>100%</span></p>}
+                </>
+              )}
             </div>
           )}
           {view === 'arcos' && has && (

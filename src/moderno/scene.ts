@@ -1,7 +1,7 @@
 import { LADO, pelota } from './pelota'
 import { animate } from 'motion/react'
 import type { Kick, Pitch, Result } from '../types'
-import { BANDS, SIDES, type Band, type EKick, type Side } from '../geo'
+import { BANDS, BAND_RANGE, SIDES, SIDE_RANGE, bandOf, sideOf, type Band, type EKick, type Side } from '../geo'
 import { pct, type Cell } from '../stats'
 
 /* Cancha en 3D dibujada en un canvas. Todo está en metros: x de lateral a lateral (los palos
@@ -20,6 +20,7 @@ export const CAMS: Record<string, Cam> = {
   inicio: { p: [27, 48, 2.6], t: [27, 0, 7.6], f: 1.35, o: 0.255 }, // la H a la derecha: a la izquierda va el número
   cargar: { p: [35, 74, 52], t: [35, 25, 0], f: 0.96, o: 0.4 },
   zonas: { p: [6, 84, 66], t: [35, 23, 3], f: 1.12, o: 0.45 },
+  mapa: { p: [28, 72, 84], t: [35, 23, 0], f: 1.28, o: 0.465 },
   arcos: { p: [66, 72, 19], t: [35, 12, 4], f: 1.0, o: 0.46 },
   lejos: { p: [35, 95, 30], t: [35, 0, 8], f: 1.2, o: 0.2 },
   palos: { p: [35, -22, 17], t: [35, 17, 2], f: 0.8, o: 0.4 },
@@ -73,7 +74,7 @@ type Z = { side: Side; band: Band; n: number; made: number; h: number; p: number
 export type ArcSet = 'todas' | 'adentro' | 'erradas'
 export class Scene {
   cam: Cam = { ...CAMS.inicio }; W = 390; H = 844; dpr = 2; ctx: CanvasRenderingContext2D; glow: HTMLCanvasElement
-  luz: Luz = luzDe(new Date()); rise = 0; arcs = 0; marks = 0; flash = 0; data: Vista = { eks: [], ks: [], min: 5 }; w = 70; half = 50; gap = 2.8; arcSet: ArcSet = 'todas'; label: 'pct' | 'frac' = 'frac'; sel: string | null = null; hide: string | null = null
+  luz: Luz = luzDe(new Date()); rise = 0; heat = 0; dots = false; arcs = 0; marks = 0; flash = 0; data: Vista = { eks: [], ks: [], min: 5 }; w = 70; half = 50; gap = 2.8; arcSet: ArcSet = 'todas'; label: 'pct' | 'frac' = 'frac'; sel: string | null = null; hide: string | null = null
   ball: { p: V3; r: number } | null = null; trail: V3[] = []; dirty = true
   /** Cinemática: tee, por dónde pasó la pelota y el pasto que levanta */
   tee: V3 | null = null; paso: { p: V3; r: Result; a: number } | null = null; pasto: { p: V3; e: number }[] = []; guia = 0
@@ -163,6 +164,7 @@ export class Scene {
     this.poly([[X0, Y0, 0], [X1, Y0, 0], [X1, Y1, 0], [X0, Y1, 0]], '#16070c')
     const a = 35 - this.w / 2, b = 35 + this.w / 2, h = this.half, end = 2 * h
     for (let y = -6, i = 0; y < end; y += 7, i++) this.poly([[a, y, 0], [b, y, 0], [b, Math.min(end, y + 7), 0], [a, Math.min(end, y + 7), 0]], this.luz.pasto[i % 2])
+    if (this.heat > 0) this.pintarZonas()
     const L = 'rgba(255,255,255,.62)', D = 'rgba(255,255,255,.3)'
     for (const y of [-6, 0, 22, h, end - 22, end]) this.line([a, y, 0], [b, y, 0], L, 0.22)
     for (const x of [a, b]) this.line([x, -6, 0], [x, end, 0], L, 0.22)
@@ -175,6 +177,7 @@ export class Scene {
     if (atras) this.pelotaYEstela()
     const behind = this.cam.p[1] < 0 // desde atrás de los palos, la H va por delante de todo
     if (!behind) this.posts()
+    if (this.heat > 0) this.rotularZonas()
     if (this.arcs > 0) this.drawArcs()
     if (this.rise > 0) this.drawZones()
     if (behind) this.posts()
@@ -195,13 +198,63 @@ export class Scene {
       const v = this.view([q.x, q.y, 0]); if (v[2] > 1) { const [x, y] = this.scr(v); c.fillStyle = k.good ? '#fff' : '#ff7898'; c.beginPath(); c.arc(x, y, 2.6, 0, 7); c.fill() }
     })
   }
+  /** Mismo color en las barras y en el mapa: bordó si entran pocas, blanco si entran todas */
+  tono(z: Z) { return z.n < this.data.min ? '#2a1218' : z.p < 0.5 ? mix('#5a1428', '#b2355a', z.p / 0.5) : mix('#b2355a', '#ffffff', (z.p - 0.5) / 0.5) }
+  /** Hasta dónde llega el mapa, en metros desde la línea de try */
+  get fondo() { return Math.min(this.half + 12, 62) }
+  /** Borde de una zona sobre el pasto, recortado a la cancha */
+  sector(side: Side, band: Band, t: number): V3[] {
+    const [a1, a2] = SIDE_RANGE[side], [r1, r] = BAND_RANGE[band], r2 = lerp(r1, Math.min(r, 80), t), N = 14
+    const P = (i: number, r: number): V3 => { const g = (lerp(a1, a2, i / N) * Math.PI) / 180; return [35 + r * Math.sin(g), r * Math.cos(g), 0] }
+    let ps: V3[] = []
+    for (let i = 0; i <= N; i++) ps.push(P(i, r2))
+    if (r1) for (let i = N; i >= 0; i--) ps.push(P(i, r1)); else ps.push([35, 0, 0])
+    for (const [j, lim, s] of [[0, 35 - this.w / 2, 1], [0, 35 + this.w / 2, -1], [1, this.fondo, -1]] as const) {
+      const o: V3[] = [], d = (p: V3) => (p[j] - lim) * s
+      ps.forEach((p, i) => { const q = ps[(i + 1) % ps.length], x = d(p), y = d(q); if (x >= 0) o.push(p); if (x >= 0 !== y >= 0) { const k = x / (x - y); o.push([lerp(p[0], q[0], k), lerp(p[1], q[1], k), 0]) } })
+      ps = o
+    }
+    return ps
+  }
+  /** Mapa de calor pintado en el pasto: se abre desde los palos */
+  pintarZonas() {
+    const c = this.ctx, t = this.heat
+    for (const z of this.zs.values()) {
+      if (!z.n) continue
+      const off = this.sel && this.sel !== `${z.side}|${z.band}`, ps = this.sector(z.side, z.band, Math.max(0, Math.min(1, t * 2 - BANDS.indexOf(z.band) * 0.33)))
+      if (ps.length < 3) continue
+      c.globalAlpha = 0.94; this.poly(ps, off ? mix(this.tono(z), '#1a060c', 0.55) : this.tono(z)); c.globalAlpha = 1
+    }
+    c.lineJoin = 'round'
+    for (const side of SIDES) for (const band of BANDS) this.poly(this.sector(side, band, 1), undefined, `rgba(20,6,11,${0.9 * t})`, 2.4)
+    if (this.sel) { const [s, b] = this.sel.split('|') as [Side, Band]; this.poly(this.sector(s, b, 1), undefined, '#fff', 2.5) }
+  }
+  rotularZonas() {
+    const c = this.ctx, k = Math.max(0, Math.min(1, this.heat * 2 - 1))
+    if (this.dots) for (const e of this.data.eks) {
+      const [x, y] = this.at([35 + e.dx, e.y, 0]); c.globalAlpha = k; c.beginPath(); c.arc(x, y, 3.2, 0, 7); c.fillStyle = e.good ? '#fff' : '#12060a'; c.fill(); c.lineWidth = 1.4; c.strokeStyle = e.good ? '#12060a' : '#ffabc0'; c.stroke()
+    }
+    c.font = "700 15px 'Barlow Condensed'"; c.textAlign = 'center'; c.lineJoin = 'round'
+    for (const z of this.zs.values()) {
+      if (!z.n) continue
+      const few = z.n < this.data.min, off = this.sel && this.sel !== `${z.side}|${z.band}`, [x, y] = this.at(z.band === '40+' && z.side.endsWith('abierta') ? [35 + (z.side === 'izq_abierta' ? -29 : 29), 39, 0] : [z.x, z.y, 0]), s = this.label === 'pct' ? Math.round((z.made / z.n) * 100) + '%' : `${z.made}/${z.n}`, osc = !few && !off && z.p > 0.58
+      c.globalAlpha = k * (few || off ? 0.75 : 1); if (this.dots) { c.lineWidth = 4; c.strokeStyle = osc ? '#fff' : '#1a060c'; c.strokeText(s, x, y + 5) } c.fillStyle = osc ? '#1f060c' : '#fff'; c.fillText(s, x, y + 5)
+    }
+    c.globalAlpha = 1
+  }
+  /** Zona del mapa que está bajo el dedo */
+  mapaHit(sx: number, sy: number) {
+    const g = this.ground(sx, sy); if (!g || g.y < 0 || g.y > this.fondo || Math.abs(g.x - 35) > this.w / 2) return null
+    const id = `${sideOf((Math.atan2(g.x - 35, Math.max(g.y, 0.01)) * 180) / Math.PI)}|${bandOf(Math.hypot(g.x - 35, g.y))}`
+    return this.zs.get(id)?.n ? id : null
+  }
   drawZones() {
     const c = this.ctx, min = this.data.min, a = 3.1
     const zs = [...this.zs.values()].filter((z) => z.n || z.h > 0.02).sort((p, q) => dot([q.x, q.y, 0], this.f) - dot([p.x, p.y, 0], this.f))
     const lab: (() => void)[] = []
     zs.forEach((z, i) => {
       const few = z.n < min, t = Math.max(0, Math.min(1.12, this.rise * 1.6 - i * 0.035)), h = z.h * t, key = `${z.side}|${z.band}`, off = this.sel && this.sel !== key, { x, y } = z
-      let top = few ? '#2a1218' : z.p < 0.5 ? mix('#5a1428', '#b2355a', z.p / 0.5) : mix('#b2355a', '#ffffff', (z.p - 0.5) / 0.5)
+      let top = this.tono(z)
       if (off) top = mix(top, '#1a060c', 0.55)
       const L = this.cam.p[0] < x ? x - a : x + a
       this.poly([[L, y - a, 0], [L, y + a, 0], [L, y + a, h], [L, y - a, h]], mix(top, '#1a060c', 0.5))

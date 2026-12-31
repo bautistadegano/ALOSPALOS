@@ -129,7 +129,7 @@ function Cancha({ route, tab, setTab, children }: { route: Route; tab: Tab; setT
       },
     })
   }
-  const val = (k: 'rise' | 'arcs' | 'marks' | 'flash' | 'ret', to: number, o: object = {}) => {
+  const val = (k: 'rise' | 'heat' | 'arcs' | 'marks' | 'flash' | 'ret', to: number, o: object = {}) => {
     const e = sc.current!
     runs.current[k]?.stop()
     runs.current[k] = animate(e[k], to, { duration: rm ? 0 : 0.5, ...(rm ? {} : o), onUpdate: (x: number) => ((e[k] = x), (e.dirty = true)) })
@@ -168,7 +168,7 @@ function Cancha({ route, tab, setTab, children }: { route: Route; tab: Tab; setT
     const e = sc.current!
     e.data = { eks, ks, min: filter.minAttempts }
     e.setPitch(pitch)
-    Object.assign(e, { arcSet: arc, label: frac, sel, pend, tryX: tryOn ? tryX : null, edit, dirty: true })
+    Object.assign(e, { dots: filter.showKicks, arcSet: arc, label: frac, sel, pend, tryX: tryOn ? tryX : null, edit, dirty: true })
   })
   useEffect(() => sc.current!.zones(sum.zones, filter.minAttempts, !!rm), [sum]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -183,16 +183,18 @@ function Cancha({ route, tab, setTab, children }: { route: Route; tab: Tab; setT
     const e = sc.current!
     if (shot) return
     const z = zoom && { x: e.X(zoom.x), y: zoom.y }
-    if (esc === 'analisis') go(view === 'zonas' ? CAMS.zonas : view === 'arcos' ? CAMS[cam ?? 'arcos'] : CAMS.lejos)
+    if (esc === 'analisis') go(view === 'zonas' ? CAMS[mapa ? 'mapa' : 'zonas'] : view === 'arcos' ? CAMS[cam ?? 'arcos'] : CAMS.lejos)
     else if (esc === 'cargar' && z) go({ p: [lerp(z.x, 35, 0.15), z.y + 25, 23], t: [z.x, z.y - 3, 0], f: 1, o: 0.42 })
     else go(esc === 'otra' ? CAMS.lejos : esc === 'cargar' ? camCarga : CAMS[esc], esc === 'cargar' ? { type: 'spring', stiffness: 100, damping: 20 } : undefined)
     e.ball = esc === 'inicio' ? { p: [32, 11, 0.5], r: 0.12 } : null
     e.trail = []
-  }, [esc, view, zoom, !shot, tryOn && isMatch]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [esc, view, zoom, !shot, tryOn && isMatch, mapa]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     val('marks', esc === 'cargar' ? 1 : 0)
     if (esc === 'analisis' && view === 'zonas' && !mapa) val('rise', 1, { duration: 1.3, delay: 0.25, ease: [0.2, 0.9, 0.3, 1] })
     else val('rise', 0, { duration: 0.25 })
+    if (esc === 'analisis' && view === 'zonas' && mapa) val('heat', 1, { duration: 1.1, delay: 0.2, ease: 'easeOut' })
+    else val('heat', 0, { duration: 0.25 })
   }, [esc, view, mapa]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (esc === 'analisis' && view === 'arcos') {
@@ -341,7 +343,7 @@ function Cancha({ route, tab, setTab, children }: { route: Route; tab: Tab; setT
   const dragging = useRef(false)
   const fingers = useRef(new Map<number, Punto>())
   const start = useRef<Punto & { moved: boolean }>({ x: 0, y: 0, moved: false })
-  const orbits = esc === 'analisis' && (view === 'arcos' || (view === 'zonas' && !mapa))
+  const orbits = esc === 'analisis' && (view === 'arcos' || view === 'zonas')
   const xy = (e: PE) => {
     const b = cv.current!.getBoundingClientRect()
     return { x: e.clientX - b.left, y: e.clientY - b.top }
@@ -425,7 +427,7 @@ function Cancha({ route, tab, setTab, children }: { route: Route; tab: Tab; setT
     if (!orbits) return
     if (rm) sc.current!.vy = 0
     if (!cancelled && !start.current.moved && view === 'zonas') {
-      const z = sc.current!.zoneHit(start.current.x, start.current.y)
+      const z = sc.current![mapa ? 'mapaHit' : 'zoneHit'](start.current.x, start.current.y)
       setSel(z === sel ? null : z)
       if (z) setAlto(1)
     } else if (!cancelled && !start.current.moved) {
@@ -471,7 +473,7 @@ function Cancha({ route, tab, setTab, children }: { route: Route; tab: Tab; setT
         )}
         {esc === 'analisis' && (
           <m.section key="analisis" className="m-lay" {...layer}>
-            <Analisis {...{ eks, sum, filter, setFilter, view, setView, arc, setArc, sel, cam, frac, setFrac, alto, setAlto, mapa, setSel }} setCam={pickCam} />
+            <Analisis {...{ eks, sum, filter, setFilter, view, setView, arc, setArc, sel, cam, frac, setFrac, alto, setAlto, mapa }} setCam={pickCam} />
           </m.section>
         )}
         {esc === 'otra' && (
