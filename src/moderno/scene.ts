@@ -17,7 +17,7 @@ function zoneAt(side: Side, band: Band) {
 export type V3 = [number, number, number]
 export type Cam = { p: V3; t: V3; f: number; o: number }
 export const CAMS: Record<string, Cam> = {
-  inicio: { p: [27, 48, 2.6], t: [27, 0, 7.6], f: 1.35, o: 0.29 }, // la H a la derecha: a la izquierda va el número
+  inicio: { p: [27, 48, 2.6], t: [27, 0, 7.6], f: 1.35, o: 0.255 }, // la H a la derecha: a la izquierda va el número
   cargar: { p: [35, 74, 52], t: [35, 25, 0], f: 0.96, o: 0.4 },
   zonas: { p: [6, 84, 66], t: [35, 23, 3], f: 1.12, o: 0.45 },
   arcos: { p: [66, 72, 19], t: [35, 12, 4], f: 1.0, o: 0.46 },
@@ -85,7 +85,10 @@ export class Scene {
     const g = (this.glow = document.createElement('canvas')); g.width = g.height = 128; const c = g.getContext('2d')!, q = c.createRadialGradient(64, 64, 0, 64, 64, 64); q.addColorStop(0, 'rgba(255,240,243,.75)'); q.addColorStop(0.25, 'rgba(255,215,225,.2)'); q.addColorStop(1, 'rgba(255,200,215,0)'); c.fillStyle = q; c.fillRect(0, 0, 128, 128)
     for (const side of SIDES) for (const band of BANDS) this.zs.set(`${side}|${band}`, { side, band, n: 0, made: 0, h: 0, p: 0, ...zoneAt(side, band), sx: 0, sy: 0, by: 0 })
   }
-  size() { const b = this.cv.getBoundingClientRect(); if (!b.width) return; this.W = b.width; this.H = b.height; this.dpr = Math.min(2, devicePixelRatio || 1); this.cv.width = b.width * this.dpr; this.cv.height = b.height * this.dpr; this.dirty = true }
+  size() { const b = this.cv.getBoundingClientRect(); if (!b.width) return; this.oy = Math.max(0, (this.cv.parentElement?.getBoundingClientRect().top ?? 0) - b.top); this.W = b.width; this.H = b.height; this.dpr = Math.min(2, devicePixelRatio || 1); this.cv.width = b.width * this.dpr; this.cv.height = b.height * this.dpr; this.dirty = true }
+  /** Alto de la barra de estado en la app instalada: la escena baja con el texto */
+  oy = 0
+  get cy() { return this.cam.o * this.H + this.oy * 0.7 }
   get F() { return this.cam.f * Math.min(this.W, 480) * Math.max(0.74, Math.min(1, this.H / 800)) }
   /** Las columnas crecen o bajan hasta el valor nuevo cuando cambia un filtro */
   zones(zones: Map<string, Cell>, min: number, quick: boolean) {
@@ -112,9 +115,9 @@ export class Scene {
   }
   basis() { this.f = norm(sub(this.cam.t, this.cam.p)); this.r = norm(cross([0, 0, 1], this.f)); this.u = cross(this.f, this.r) }
   view(p: V3): V3 { const d = sub(p, this.cam.p); return [dot(d, this.r), dot(d, this.u), dot(d, this.f)] }
-  scr(v: V3): [number, number] { return [this.W / 2 + (this.F * v[0]) / v[2], this.cam.o * this.H - (this.F * v[1]) / v[2]] }
+  scr(v: V3): [number, number] { return [this.W / 2 + (this.F * v[0]) / v[2], this.cy - (this.F * v[1]) / v[2]] }
   at(p: V3) { return this.scr(this.view(p)) }
-  ground(sx: number, sy: number) { this.basis(); const a = (sx - this.W / 2) / this.F, b = (this.cam.o * this.H - sy) / this.F; const d = [0, 1, 2].map((i) => this.f[i] + this.r[i] * a + this.u[i] * b) as V3; if (d[2] >= 0) return null; const t = -this.cam.p[2] / d[2]; return { x: this.cam.p[0] + d[0] * t, y: this.cam.p[1] + d[1] * t } }
+  ground(sx: number, sy: number) { this.basis(); const a = (sx - this.W / 2) / this.F, b = (this.cy - sy) / this.F; const d = [0, 1, 2].map((i) => this.f[i] + this.r[i] * a + this.u[i] * b) as V3; if (d[2] >= 0) return null; const t = -this.cam.p[2] / d[2]; return { x: this.cam.p[0] + d[0] * t, y: this.cam.p[1] + d[1] * t } }
   zoneHit(x: number, y: number) { let best: Z | null = null, bd = 1e9; for (const z of this.zs.values()) { if (!z.n || Math.abs(x - z.sx) > 24 || y < z.sy - 16 || y > z.by + 14) continue; const d = -z.y + Math.abs(x - z.sx) * 0.1; if (d < bd) { bd = d; best = z } } return best ? `${best.side}|${best.band}` : null }
   markHit(x: number, y: number) { let b: Kick | null = null, bd = 24; for (const k of this.data.ks) { const [a, c] = this.at([this.X(k.x), k.y, 0]), d = Math.hypot(a - x, c - y); if (d < bd) { bd = d; b = k } } return b }
   poly(ps: V3[], fill?: string, stroke?: string, w = 1) {
@@ -149,14 +152,14 @@ export class Scene {
     const l = Math.hypot(this.f[0], this.f[1]) || 1, hz = this.at([this.cam.p[0] + (this.f[0] / l) * 500, this.cam.p[1] + (this.f[1] / l) * 500, 0])[1]
     const g = c.createLinearGradient(0, Math.min(0, hz - 400), 0, Math.max(40, hz)); this.luz.cielo.forEach((k, i) => g.addColorStop([0, 0.6, 1][i], k))
     c.fillStyle = g; c.fillRect(0, 0, W, H)
-    const sc = c.createLinearGradient(0, 0, 0, 230); sc.addColorStop(0, 'rgba(18,6,10,.62)'); sc.addColorStop(0.55, 'rgba(18,6,10,.45)'); sc.addColorStop(1, 'rgba(18,6,10,0)'); c.fillStyle = sc; c.fillRect(0, 0, W, 230)
+    const sc = c.createLinearGradient(0, this.oy, 0, 230 + this.oy); sc.addColorStop(0, 'rgba(18,6,10,.62)'); sc.addColorStop(0.55, 'rgba(18,6,10,.45)'); sc.addColorStop(1, 'rgba(18,6,10,0)'); c.fillStyle = sc; c.fillRect(0, 0, W, 230 + this.oy)
     for (const st of STANDS) {
       if (st.q.every((p) => this.view(p)[2] < 1)) continue
       this.poly(st.q, '#14080c')
       for (const k of st.dots) { const v = this.view(k.p); if (v[2] < 1) continue; const [sx, sy] = this.scr(v); if (sx < 0 || sx > W || sy < 0 || sy > H) continue; c.fillStyle = k.c; const z = Math.min(5, (this.F * 0.42) / v[2]); c.fillRect(sx, sy, z, z) }
     }
     // Los focos no se dibujan donde va el texto de arriba
-    for (const t of TOWERS) { const v = this.view(t); if (v[2] < 8) continue; const [sx, sy] = this.scr(v), R = 60 + this.flash * 90, ver = this.guia > 0 ? 1 : Math.max(0, Math.min(1, (sy / H - 0.19) / 0.05)); if (!ver) continue; c.globalAlpha = ver; this.line([t[0], t[1], 0], [t[0], t[1], 24], '#241016', 0.5); c.globalAlpha = ver * Math.min(1, this.luz.torres + this.flash); c.drawImage(this.glow, sx - R, sy - R, 2 * R, 2 * R); c.globalAlpha = ver; c.fillStyle = '#fff'; for (let i = -2; i < 3; i++) c.fillRect(sx + i * 5 - 1.5, sy - 2, 3.5, 3.5); c.globalAlpha = 1 }
+    for (const t of TOWERS) { const v = this.view(t); if (v[2] < 8) continue; const [sx, sy] = this.scr(v), R = 60 + this.flash * 90, ver = this.guia > 0 ? 1 : Math.max(0, Math.min(1, ((sy - this.oy) / H - 0.19) / 0.05)); if (!ver) continue; c.globalAlpha = ver; this.line([t[0], t[1], 0], [t[0], t[1], 24], '#241016', 0.5); c.globalAlpha = ver * Math.min(1, this.luz.torres + this.flash); c.drawImage(this.glow, sx - R, sy - R, 2 * R, 2 * R); c.globalAlpha = ver; c.fillStyle = '#fff'; for (let i = -2; i < 3; i++) c.fillRect(sx + i * 5 - 1.5, sy - 2, 3.5, 3.5); c.globalAlpha = 1 }
     this.poly([[X0, Y0, 0], [X1, Y0, 0], [X1, Y1, 0], [X0, Y1, 0]], '#16070c')
     const a = 35 - this.w / 2, b = 35 + this.w / 2, h = this.half, end = 2 * h
     for (let y = -6, i = 0; y < end; y += 7, i++) this.poly([[a, y, 0], [b, y, 0], [b, Math.min(end, y + 7), 0], [a, Math.min(end, y + 7), 0]], this.luz.pasto[i % 2])

@@ -618,7 +618,7 @@ function Cancha({ route, tab, setTab, children }: { route: Route; tab: Tab; setT
         )}
       </AnimatePresence>
       {shot && <span className="m-skip">Tocá para saltear</span>}
-      {esc === 'analisis' && view === 'arcos' && !turned && eks.length > 0 && <span className="m-tip">Arrastrá para girar, pellizcá para acercar</span>}
+      {esc === 'analisis' && view === 'arcos' && alto === 1 && !turned && eks.length > 0 && <span className="m-tip">Arrastrá para girar, pellizcá para acercar</span>}
 
       <m.nav className="m-tabs" aria-label="Secciones" initial={false} animate={{ y: route.name === 'tabs' && !sinTabs && (esc !== 'analisis' || alto) ? 0 : 140 }} transition={SOFT}>
         <div>
