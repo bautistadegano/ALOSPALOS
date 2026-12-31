@@ -31,8 +31,8 @@ export const CAMS: Record<string, Cam> = {
 export type Luz = { cielo: [string, string, string]; pasto: [string, string]; torres: number }
 const LUZ: Record<'noche' | 'atardecer' | 'dia', Luz> = {
   noche: { cielo: ['#080506', '#1c0810', '#5a1326'], pasto: ['#380c19', '#4a1020'], torres: 0.8 },
-  atardecer: { cielo: ['#14070c', '#431020', '#a83f5c'], pasto: ['#451020', '#5a1629'], torres: 0.55 },
-  dia: { cielo: ['#2c0f18', '#5c2233', '#b05f74'], pasto: ['#581a2b', '#6d2438'], torres: 0.12 },
+  atardecer: { cielo: ['#14070c', '#3f0f1e', '#96364f'], pasto: ['#451020', '#5a1629'], torres: 0.55 },
+  dia: { cielo: ['#240b13', '#4a1a29', '#93495d'], pasto: ['#481423', '#581b2d'], torres: 0.12 },
 }
 export function luzDe(d: Date): Luz {
   const h = d.getHours() + d.getMinutes() / 60
@@ -149,13 +149,14 @@ export class Scene {
     const l = Math.hypot(this.f[0], this.f[1]) || 1, hz = this.at([this.cam.p[0] + (this.f[0] / l) * 500, this.cam.p[1] + (this.f[1] / l) * 500, 0])[1]
     const g = c.createLinearGradient(0, Math.min(0, hz - 400), 0, Math.max(40, hz)); this.luz.cielo.forEach((k, i) => g.addColorStop([0, 0.6, 1][i], k))
     c.fillStyle = g; c.fillRect(0, 0, W, H)
-    const sc = c.createLinearGradient(0, 0, 0, 150); sc.addColorStop(0, 'rgba(18,6,10,.6)'); sc.addColorStop(1, 'rgba(18,6,10,0)'); c.fillStyle = sc; c.fillRect(0, 0, W, 150)
+    const sc = c.createLinearGradient(0, 0, 0, 230); sc.addColorStop(0, 'rgba(18,6,10,.62)'); sc.addColorStop(0.55, 'rgba(18,6,10,.45)'); sc.addColorStop(1, 'rgba(18,6,10,0)'); c.fillStyle = sc; c.fillRect(0, 0, W, 230)
     for (const st of STANDS) {
       if (st.q.every((p) => this.view(p)[2] < 1)) continue
       this.poly(st.q, '#14080c')
       for (const k of st.dots) { const v = this.view(k.p); if (v[2] < 1) continue; const [sx, sy] = this.scr(v); if (sx < 0 || sx > W || sy < 0 || sy > H) continue; c.fillStyle = k.c; const z = Math.min(5, (this.F * 0.42) / v[2]); c.fillRect(sx, sy, z, z) }
     }
-    for (const t of TOWERS) { const v = this.view(t); if (v[2] < 8) continue; this.line([t[0], t[1], 0], [t[0], t[1], 24], '#241016', 0.5); const [sx, sy] = this.scr(v), R = 60 + this.flash * 90; c.globalAlpha = Math.min(1, this.luz.torres + this.flash); c.drawImage(this.glow, sx - R, sy - R, 2 * R, 2 * R); c.globalAlpha = 1; c.fillStyle = '#fff'; for (let i = -2; i < 3; i++) c.fillRect(sx + i * 5 - 1.5, sy - 2, 3.5, 3.5) }
+    // Los focos no se dibujan donde va el texto de arriba
+    for (const t of TOWERS) { const v = this.view(t); if (v[2] < 8) continue; const [sx, sy] = this.scr(v), R = 60 + this.flash * 90, ver = this.guia > 0 ? 1 : Math.max(0, Math.min(1, (sy / H - 0.19) / 0.05)); if (!ver) continue; c.globalAlpha = ver; this.line([t[0], t[1], 0], [t[0], t[1], 24], '#241016', 0.5); c.globalAlpha = ver * Math.min(1, this.luz.torres + this.flash); c.drawImage(this.glow, sx - R, sy - R, 2 * R, 2 * R); c.globalAlpha = ver; c.fillStyle = '#fff'; for (let i = -2; i < 3; i++) c.fillRect(sx + i * 5 - 1.5, sy - 2, 3.5, 3.5); c.globalAlpha = 1 }
     this.poly([[X0, Y0, 0], [X1, Y0, 0], [X1, Y1, 0], [X0, Y1, 0]], '#16070c')
     const a = 35 - this.w / 2, b = 35 + this.w / 2, h = this.half, end = 2 * h
     for (let y = -6, i = 0; y < end; y += 7, i++) this.poly([[a, y, 0], [b, y, 0], [b, Math.min(end, y + 7), 0], [a, Math.min(end, y + 7), 0]], this.luz.pasto[i % 2])
@@ -184,11 +185,11 @@ export class Scene {
     all.forEach((k, i) => {
       if (this.arcSet !== 'todas' && (this.arcSet === 'adentro') !== k.good) return
       const pr = Math.max(0, Math.min(1, this.arcs * 1.8 - (i / n) * 0.8)); if (pr <= 0) return
-      const e = endOf(k.result, (((i + 1) * 0.618) % 1) * 2 - 1), q = { x: 35 + k.dx, y: k.y }, col = k.good ? 'rgba(255,255,255,.62)' : 'rgba(214,62,102,.85)'
+      const e = endOf(k.result, (((i + 1) * 0.618) % 1) * 2 - 1), q = { x: 35 + k.dx, y: k.y }, col = k.good ? 'rgba(255,255,255,.62)' : 'rgba(255,120,152,.9)'
       c.beginPath(); let on = false
       for (let j = 0; j <= 14; j++) { const v = this.view(flight(q, e, (j / 14) * pr)); if (v[2] < 1) continue; const [x, y] = this.scr(v); on ? c.lineTo(x, y) : c.moveTo(x, y); on = true }
       c.strokeStyle = col; c.lineWidth = 1.25; c.lineJoin = 'round'; c.stroke()
-      const v = this.view([q.x, q.y, 0]); if (v[2] > 1) { const [x, y] = this.scr(v); c.fillStyle = k.good ? '#fff' : '#d63e66'; c.beginPath(); c.arc(x, y, 2.6, 0, 7); c.fill() }
+      const v = this.view([q.x, q.y, 0]); if (v[2] > 1) { const [x, y] = this.scr(v); c.fillStyle = k.good ? '#fff' : '#ff7898'; c.beginPath(); c.arc(x, y, 2.6, 0, 7); c.fill() }
     })
   }
   drawZones() {
@@ -205,7 +206,7 @@ export class Scene {
       this.poly([[x - a, N, 0], [x + a, N, 0], [x + a, N, h], [x - a, N, h]], mix(top, '#1a060c', 0.28))
       this.poly([[x - a, y - a, h], [x + a, y - a, h], [x + a, y + a, h], [x - a, y + a, h]], top, this.sel === key ? '#fff' : undefined, 2)
       const [sx, sy] = this.at([x, y, h]); z.sx = sx; z.sy = sy; z.by = this.at([x, y + a, 0])[1]
-      if (z.n) lab.push(() => { c.globalAlpha = Math.max(0, Math.min(1, t * 2 - 1)) * (few || off ? 0.65 : 1); c.fillStyle = !few && !off && z.p > 0.72 ? '#5e1426' : '#fff'; c.fillText(this.label === 'pct' ? Math.round((z.made / z.n) * 100) + '%' : `${z.made}/${z.n}`, sx, sy + 4); c.globalAlpha = 1 })
+      if (z.n) lab.push(() => { c.globalAlpha = Math.max(0, Math.min(1, t * 2 - 1)) * (few || off ? 0.65 : 1); c.fillStyle = !few && !off && z.p > 0.58 ? '#1f060c' : '#fff'; c.fillText(this.label === 'pct' ? Math.round((z.made / z.n) * 100) + '%' : `${z.made}/${z.n}`, sx, sy + 4); c.globalAlpha = 1 })
       c.font = "700 13.5px 'Barlow Condensed'"; c.textAlign = 'center'; lab.pop()?.()
     })
   }
@@ -214,7 +215,7 @@ export class Scene {
     for (const k of this.data.ks) {
       if (this.hide === k.id) continue
       const [x, y] = this.at([this.X(k.x), k.y, 0]); c.beginPath(); c.arc(x, y, 5.5, 0, 7)
-      if (k.result === 'adentro') { c.fillStyle = '#fff'; c.fill() } else { c.fillStyle = '#0c0608'; c.fill(); c.strokeStyle = '#ff8aa6'; c.lineWidth = 1.8; c.stroke(); c.beginPath(); c.moveTo(x - 2.2, y - 2.2); c.lineTo(x + 2.2, y + 2.2); c.moveTo(x + 2.2, y - 2.2); c.lineTo(x - 2.2, y + 2.2); c.stroke() }
+      if (k.result === 'adentro') { c.fillStyle = '#fff'; c.fill() } else { c.fillStyle = '#0c0608'; c.fill(); c.strokeStyle = '#ffabc0'; c.lineWidth = 2; c.stroke(); c.beginPath(); c.moveTo(x - 2.2, y - 2.2); c.lineTo(x + 2.2, y + 2.2); c.moveTo(x + 2.2, y - 2.2); c.lineTo(x - 2.2, y + 2.2); c.stroke() }
       if (this.edit) { c.setLineDash([3, 3]); c.strokeStyle = '#fff'; c.lineWidth = 1.3; c.beginPath(); c.arc(x, y, 11, 0, 7); c.stroke(); c.setLineDash([]) }
     }
     if (this.tryX != null) { const tx = this.X(this.tryX); this.line([tx, 0, 0], [tx, 62, 0], '#fff', 0.3); const [x, y] = this.at([tx, 0, 0]); c.fillStyle = '#fff'; c.beginPath(); c.ellipse(x, y, 8, 5, 0, 0, 7); c.fill() }
