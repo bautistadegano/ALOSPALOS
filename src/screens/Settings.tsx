@@ -5,12 +5,13 @@ import { sb, isNetError, NET_MSG } from '../cloud'
 import { ILink, IDownload, IUpload, ITrash, IKey, ILogout, IChat } from '../icons'
 import { deliver } from '../export'
 import { BrandFull } from '../Brand'
+import { puedeCambiarIcono } from '../IconoNuevo'
 import { useAuth } from '../auth'
 import { ImportCard } from './Import'
 import { ModePicker } from '../Novedades'
 import type { Data, Settings as S } from '../types'
 
-const VERSION = '2.3'
+const VERSION = '2.4'
 function feedbackLink() {
   const text = `Hola Bauti, te escribo por A los Palos (versión ${VERSION}).\n\nQué pasó o qué se me ocurre:\n\n\n— Celular: ${navigator.userAgent.match(/\(([^)]+)\)/)?.[1] ?? 'desconocido'}`
   return `https://wa.me/5491136261416?text=${encodeURIComponent(text)}`
@@ -210,6 +211,11 @@ export default function Settings() {
           <button className="btn-secondary wide" onClick={() => window.dispatchEvent(new Event('alospalos:tutorial'))}>
             Ver cómo se usa la app
           </button>
+          {puedeCambiarIcono && (
+            <button className="btn-secondary wide" onClick={() => window.dispatchEvent(new Event('alospalos:icono'))}>
+              Cómo cambiar el ícono viejo
+            </button>
+          )}
           <a className="btn-secondary wide" href={feedbackLink()} target="_blank" rel="noreferrer">
             <IChat size={18} /> Reportar un problema o sugerir algo
           </a>

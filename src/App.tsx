@@ -12,6 +12,7 @@ import AuthScreen from './screens/Auth'
 import { BrandFull } from './Brand'
 import { InstallGate, Tutorial, tutorialPending } from './Guide'
 import { Novedades } from './Novedades'
+import { IconoNuevo, iconoPendiente } from './IconoNuevo'
 import Settings from './screens/Settings'
 import Report from './screens/Report'
 import Misses from './screens/Misses'
@@ -124,6 +125,12 @@ export default function App() {
     window.addEventListener('alospalos:novedades', open)
     return () => window.removeEventListener('alospalos:novedades', open)
   }, [])
+  const [showIcon, setShowIcon] = useState(iconoPendiente)
+  useEffect(() => {
+    const open = () => setShowIcon(true)
+    window.addEventListener('alospalos:icono', open)
+    return () => window.removeEventListener('alospalos:icono', open)
+  }, [])
   // El filtro por día solo existe en el modo moderno
   useEffect(() => {
     if (!modern && filter.day) setFilter({ ...filter, day: undefined })
@@ -188,9 +195,9 @@ export default function App() {
     )
   }
 
-  // Primero las novedades (una sola vez, hasta que elija) y después el tutorial
+  // Primero las novedades (una sola vez, hasta que elija) después el tutorial y al final el aviso del ícono
   const news = showNews || !data.settings.mode
-  const extras = news ? <Novedades onClose={() => setShowNews(false)} /> : showTut ? <Tutorial onClose={() => setShowTut(false)} /> : null
+  const extras = news ? <Novedades onClose={() => setShowNews(false)} /> : showTut ? <Tutorial onClose={() => setShowTut(false)} /> : showIcon ? <IconoNuevo onClose={() => setShowIcon(false)} /> : null
 
   if (!data.settings.meId) {
     return (
