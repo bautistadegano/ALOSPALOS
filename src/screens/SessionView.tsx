@@ -4,8 +4,8 @@ import { useNav, TopBar, Segmented, Sheet, Chips, fmtDate } from '../ui'
 import PitchView from '../components/Pitch'
 import { kickGeometry } from '../geo'
 import { IEdit, ICheck, IRight, ILeft, IDown, IX, ITry, IPost, ITrash, IRepeat, IZoom } from '../icons'
-import { KICK_LABEL, POINTS, RESULT_LABEL, SESSION_LABEL, type Kick, type KickType, type Result } from '../types'
-import { sessionPoints } from '../stats'
+import { KICK_LABEL, TRY_POINTS, RESULT_LABEL, SESSION_LABEL, type Kick, type KickType, type Result } from '../types'
+import { kickPoints, sessionPoints } from '../stats'
 import { windText } from './SessionForm'
 
 export default function SessionView({ id }: { id: string }) {
@@ -20,6 +20,7 @@ export default function SessionView({ id }: { id: string }) {
   const [lupa, setLupa] = useState(false)
   const [zoomAt, setZoomAt] = useState<{ x: number; y: number } | null>(null)
   const [tryMode, setTryMode] = useState(false)
+  const [ownTry, setOwnTry] = useState(true)
   const [tryX, setTryX] = useState<number | null>(null)
   const [pending, setPending] = useState<{ x: number; y: number } | null>(null)
   const [tee, setTee] = useState(true)
@@ -84,6 +85,7 @@ export default function SessionView({ id }: { id: string }) {
       x: pending.x,
       y: pending.y,
       tryX: useTry ? tryX ?? undefined : undefined,
+      ownTry: useTry && isMatch ? ownTry : undefined,
       result,
       half: isMatch ? half : undefined,
       tee: kickType === 'drop' ? undefined : tee,
@@ -115,6 +117,7 @@ export default function SessionView({ id }: { id: string }) {
       setKickType('conversion')
       setTryMode(true)
       setTryX(lastKick.tryX)
+      if (lastKick.ownTry != null) setOwnTry(lastKick.ownTry)
     }
     setPending({ x: lastKick.x, y: lastKick.y })
   }
@@ -127,7 +130,7 @@ export default function SessionView({ id }: { id: string }) {
         ? 'Lupa: tocá la zona para acercarla'
         : useTry
       ? tryX == null
-        ? 'Tocá dónde se apoyó el try'
+        ? 'Deslizá el dedo hasta donde se apoyó el try'
         : pending
           ? 'Elegí el resultado o tocá otro punto de la línea'
           : 'Tocá sobre la línea desde dónde se patea'
@@ -228,6 +231,9 @@ export default function SessionView({ id }: { id: string }) {
             </button>
           )}
         </div>
+        {isMatch && useTry && (
+          <Segmented<'mio' | 'otro'> size="sm" label="Quién apoyó el try" value={ownTry ? 'mio' : 'otro'} onChange={(v) => setOwnTry(v === 'mio')} options={[{ value: 'mio', label: `Try mío${pts ? ` (+${TRY_POINTS})` : ''}` }, { value: 'otro', label: 'De un compañero' }]} />
+        )}
         {isMatch && (
         <div className="match-row">
           {isMatch && (
@@ -259,6 +265,7 @@ export default function SessionView({ id }: { id: string }) {
           tryX={useTry ? tryX : null}
           tryMode={useTry}
           onTap={onTap}
+          onTryMove={useTry && tryX == null && !editMode ? setTryX : undefined}
           onMarkTap={editMode ? (mid) => setDetail(mid) : undefined}
           zoomAt={zoomAt}
         />
@@ -276,7 +283,7 @@ export default function SessionView({ id }: { id: string }) {
           <div className="toast" role="status">
             <span>
               Patada #{toast.n} · {RESULT_LABEL[toast.kick.result]}
-              {pts && toast.kick.result === 'adentro' ? ` · +${POINTS[toast.kick.kickType]}` : ''}
+              {pts && kickPoints(toast.kick) ? ` · +${kickPoints(toast.kick)}` : ''}
             </span>
             <button
               className="btn-text strong"
@@ -341,6 +348,7 @@ export default function SessionView({ id }: { id: string }) {
             kick={detailKick}
             pitch={s.pitch}
             playerName=""
+            isMatch={isMatch}
             onChange={(k) => dispatch({ t: 'updateKick', k })}
             onDelete={() => {
               dispatch({ t: 'deleteKick', id: detailKick.id })
@@ -354,7 +362,7 @@ export default function SessionView({ id }: { id: string }) {
   )
 }
 
-function KickDetail({ kick, pitch, playerName, onChange, onDelete }: { kick: Kick; pitch: { width: number; length: number; postGap: number }; playerName: string; onChange: (k: Kick) => void; onDelete: () => void }) {
+function KickDetail({ kick, pitch, playerName, isMatch, onChange, onDelete }: { kick: Kick; pitch: { width: number; length: number; postGap: number }; playerName: string; isMatch: boolean; onChange: (k: Kick) => void; onDelete: () => void }) {
   const g = kickGeometry(kick.x, kick.y, pitch)
   const [confirm, setConfirm] = useState(false)
   return (
@@ -375,6 +383,16 @@ function KickDetail({ kick, pitch, playerName, onChange, onDelete }: { kick: Kic
         onChange={(v) => v[0] && onChange({ ...kick, kickType: v[0] })}
         options={(['penal', 'conversion', 'drop'] as KickType[]).map((r) => ({ value: r, label: KICK_LABEL[r] }))}
       />
+      {isMatch && kick.kickType === 'conversion' && (
+        <>
+          <span className="group-label">Try</span>
+          <Chips<'mio' | 'otro'>
+            value={[kick.ownTry ? 'mio' : 'otro']}
+            onChange={(v) => v[0] && onChange({ ...kick, ownTry: v[0] === 'mio' })}
+            options={[{ value: 'mio', label: 'Lo hice yo' }, { value: 'otro', label: 'De un compañero' }]}
+          />
+        </>
+      )}
       {confirm ? (
         <div className="confirm inline">
           <span>¿Borrar esta patada?</span>

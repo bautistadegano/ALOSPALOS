@@ -73,7 +73,6 @@
 .m-over,.m-stage input,.m-stage select{-webkit-user-select:auto;user-select:auto}
 .m-tramo{overflow:hidden}.m-grabz{width:100%}
 .m-panel{transition:bottom .4s cubic-bezier(.2,.8,.2,1)}
-.sin-tabs .m-panel:not(.m-load){bottom:calc(16px + env(safe-area-inset-bottom,0px)*.5)}
 .m-vw{padding-top:10px;display:grid}
 .m-link{display:block;width:100%;min-height:44px;margin-bottom:-8px;font-weight:600;font-size:14px;color:var(--mu)}
 .m-hero{position:absolute;left:24px;top:80px;pointer-events:none!important;display:grid;justify-items:start;color:#fff;font-size:16px;font-weight:500;text-shadow:0 1px 10px rgba(20,6,10,.55)}.m-hero strong{font:700 88px/.95 var(--font-display);letter-spacing:-.02em;display:flex;align-items:baseline}.m-hero i{font-size:40px;color:#fff;margin-left:4px;letter-spacing:0}
@@ -87,3 +86,8 @@
 .m-hero{white-space:nowrap}.m-tabs>div{--pa:rgba(20,11,14,.96)}
 .fila .m-hero{grid-template-columns:auto auto;column-gap:16px}.fila .m-hero strong{grid-row:1/3}.fila .m-hero .l{align-self:end}.fila .m-hero .d{align-self:start}
 @media(min-height:741px){.fila .m-hero .l{padding-bottom:2px}.fila .m-hero{top:88px}}
+.m-heat{position:absolute;left:16px;right:16px;top:128px;bottom:calc(286px + env(safe-area-inset-bottom,0px)*.5);display:flex;flex-direction:column;gap:8px;transition:top .4s,bottom .4s;--grass:#2d5a39;--ingoal:#244a2f;--z-good:#3f9d55;--z-mid:#a5a83a;--z-low:#c27a2c;--z-bad:#b8433b;--z-none:#284b32;--mark-good:#6fd08a;--mark-bad:#ff8f86}
+.m-heat.solo{top:16px;bottom:calc(190px + env(safe-area-inset-bottom,0px)*.5)}
+.m-heat .pitch{flex:1;min-height:0;width:100%;height:auto}.m-heat p{display:flex;align-items:center;gap:8px;font-size:14px}.m-heat p b{font:700 28px/1 var(--font-display)}.m-heat p button{margin-left:auto}
+.m-ley{display:flex;justify-content:center;gap:12px;font-size:12px}.m-ley span{display:flex;align-items:center;gap:4px}.m-ley i{width:10px;height:10px;border-radius:3px}
+@media(max-height:740px){.m-heat:not(.solo){bottom:calc(272px + env(safe-area-inset-bottom,0px)*.5)}.m-heat:not(.solo) p,.m-heat:not(.solo) .m-ley{display:none}}

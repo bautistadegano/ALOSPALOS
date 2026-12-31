@@ -1,7 +1,7 @@
 import type { Data } from './types'
-import { FOOT_LABEL, KICK_LABEL, POINTS, RESULT_LABEL, SESSION_LABEL } from './types'
+import { FOOT_LABEL, KICK_LABEL, RESULT_LABEL, SESSION_LABEL } from './types'
 import { BANDS, BAND_LABEL, SIDES, SIDE_LABEL, WIND_REL_LABEL, type EKick } from './geo'
-import { countsPoints, fmtPct, pct, weekly, type Summary } from './stats'
+import { countsPoints, isOwnTry, kickPoints, fmtPct, pct, weekly, type Summary } from './stats'
 import { PERIOD_LABEL, SCOPE_LABEL, type Filter } from './filter'
 
 /** Entrega un archivo: menú de compartir del celular si existe, si no descarga. */
@@ -360,7 +360,7 @@ export async function buildXlsx(d: Data, f: Filter, ks: EKick[], sum: Summary): 
     ['Otro', sum.misses.otro, ''],
   ]
   if (sum.pointsKicks) {
-    resumen.push(['Puntos en partidos', sum.pointsMade, 'Conversión 2 · Penal 3 · Drop 3, solo patadas adentro en partido'])
+    resumen.push(['Puntos en partidos', sum.pointsMade, `Conversión 2 · Penal 3 · Drop 3, solo patadas adentro en partido${sum.tries ? ` · más ${sum.tries} ${sum.tries === 1 ? 'try propio' : 'tries propios'} de 5` : ''}`])
     if (d.settings.showWasted) resumen.push(['Puntos perdidos', sum.pointsWasted, 'Mismos valores, patadas erradas en partido'])
   }
   const ws1 = XLSX.utils.aoa_to_sheet(resumen)
@@ -406,7 +406,8 @@ export async function buildXlsx(d: Data, f: Filter, ks: EKick[], sum: Summary): 
       Tee: k.kick.kickType === 'drop' ? '' : k.kick.tee === false ? 'No' : 'Sí',
       'Viento (m/s)': k.session.windSpeed ?? '',
       Viento: WIND_REL_LABEL[k.wind],
-      Puntos: countsPoints(k.session, d.settings.pointsInFriendlies) && k.good ? POINTS[k.kick.kickType] : 0,
+      'Try propio': isOwnTry(k.kick) ? 'Sí' : '',
+      Puntos: countsPoints(k.session, d.settings.pointsInFriendlies) ? kickPoints(k.kick) : 0,
     }))
   const ws3 = XLSX.utils.json_to_sheet(raw)
   XLSX.utils.book_append_sheet(wb, ws3, 'Patadas')
@@ -422,7 +423,7 @@ export async function buildXlsx(d: Data, f: Filter, ks: EKick[], sum: Summary): 
     ['Sector', 'Frente si |ángulo| < 10°, Izquierda/Derecha entre 10° y 30°, Abierta si es mayor a 30°'],
     ['Franja', 'Distancia: 0–20, 20–30, 30–40, 40 m o más'],
     ['Viento', 'Dirección cargada en la sesión, invertida en el 2º tiempo. A favor/en contra si está a menos de 45° del eje de la cancha; cruzado si no. Menos de 1,5 m/s = sin viento'],
-    ['Puntos', 'Solo patadas adentro en partido (y amistoso si está activado en Ajustes): conversión 2, penal 3, drop 3'],
+    ['Puntos', 'Solo patadas adentro en partido (y amistoso si está activado en Ajustes): conversión 2, penal 3, drop 3. Si el try lo apoyó el pateador suma 5 más, entre o no la conversión'],
     [],
     [`Medidas de cancha por defecto: ${d.settings.defaultPitch.length} × ${d.settings.defaultPitch.width} m, palos a ${d.settings.defaultPitch.postGap} m (cada sesión guarda las suyas).`],
   ]
