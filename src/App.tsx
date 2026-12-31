@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { NavCtx, type Route, type Tab } from './ui'
 import { FilterCtx, defaultFilter, type Filter } from './filter'
 import Sessions from './screens/Sessions'
@@ -11,12 +11,30 @@ import { useAuth } from './auth'
 import AuthScreen from './screens/Auth'
 import { BrandFull } from './Brand'
 import { InstallGate, Tutorial, tutorialPending } from './Guide'
+import { Novedades } from './Novedades'
 import Settings from './screens/Settings'
 import Report from './screens/Report'
 import Misses from './screens/Misses'
 import Import from './screens/Import'
 import { FriendProfile } from './screens/Friends'
 import { IBall, IMap, IUsers, IGear } from './icons'
+
+// El modo moderno se baja aparte: quien usa el clásico no lo paga
+const Moderno = lazy(() => import('./moderno/Moderno').catch(() => ({ default: ModernoFallo })))
+function ModernoFallo() {
+  const { dispatch } = useStore()
+  return (
+    <div className="modo-carga">
+      <p>No se pudo cargar el modo moderno. Fijate si tenés señal.</p>
+      <button className="btn-primary" onClick={() => location.reload()}>
+        Reintentar
+      </button>
+      <button className="btn-text" onClick={() => dispatch({ t: 'settings', s: { mode: 'clasico' } })}>
+        Seguir con el modo clásico
+      </button>
+    </div>
+  )
+}
 
 const TABS: { tab: Tab; label: string; icon: JSX.Element }[] = [
   { tab: 'sesiones', label: 'Sesiones', icon: <IBall /> },
@@ -99,6 +117,17 @@ export default function App() {
     window.addEventListener('alospalos:tutorial', open)
     return () => window.removeEventListener('alospalos:tutorial', open)
   }, [])
+  const modern = data.settings.mode === 'moderno'
+  const [showNews, setShowNews] = useState(false)
+  useEffect(() => {
+    const open = () => setShowNews(true)
+    window.addEventListener('alospalos:novedades', open)
+    return () => window.removeEventListener('alospalos:novedades', open)
+  }, [])
+  // El filtro por día solo existe en el modo moderno
+  useEffect(() => {
+    if (!modern && filter.day) setFilter({ ...filter, day: undefined })
+  }, [modern, filter])
   const top = stack[stack.length - 1]
   const tabRoute = stack.find((r) => r.name === 'tabs') as { name: 'tabs'; tab: Tab }
   const setTab = (tab: Tab) => setStack((s) => s.map((r) => (r.name === 'tabs' ? { name: 'tabs', tab } : r)))
@@ -132,6 +161,11 @@ export default function App() {
   }
 
   const auth = useAuth()
+  const inApp = !auth.enabled || (auth.ready && !!auth.user && !auth.recovering && auth.linked)
+  useEffect(() => {
+    if (modern && inApp && data.settings.meId) document.documentElement.setAttribute('data-modo', 'moderno')
+    else document.documentElement.removeAttribute('data-modo')
+  }, [modern, inApp, data.settings.meId])
   if (auth.enabled && (!auth.ready || !auth.user || auth.recovering || !auth.linked)) {
     let body: JSX.Element
     if (!auth.ready) body = <Splash text="" />
@@ -154,6 +188,10 @@ export default function App() {
     )
   }
 
+  // Primero las novedades (una sola vez, hasta que elija) y después el tutorial
+  const news = showNews || !data.settings.mode
+  const extras = news ? <Novedades onClose={() => setShowNews(false)} /> : showTut ? <Tutorial onClose={() => setShowTut(false)} /> : null
+
   if (!data.settings.meId) {
     return (
       <NavCtx.Provider value={nav}>
@@ -165,13 +203,31 @@ export default function App() {
     )
   }
 
+  if (modern) {
+    return (
+      <NavCtx.Provider value={nav}>
+        <FilterCtx.Provider value={{ filter, setFilter }}>
+          <div className={`app moderno${top.name === 'tabs' ? ' with-tabs' : ''}`}>
+            <InstallGate />
+            <Suspense fallback={<div className="modo-carga" />}>
+              <Moderno route={top} tab={tabRoute.tab} setTab={setTab}>
+                {screen}
+              </Moderno>
+            </Suspense>
+            {extras}
+          </div>
+        </FilterCtx.Provider>
+      </NavCtx.Provider>
+    )
+  }
+
   return (
     <NavCtx.Provider value={nav}>
       <FilterCtx.Provider value={{ filter, setFilter }}>
         <div className={`app${top.name === 'tabs' ? ' with-tabs' : ''}`}>
           <InstallGate />
           {screen}
-          {showTut && <Tutorial onClose={() => setShowTut(false)} />}
+          {extras}
           {top.name === 'tabs' && (
             <nav className="tabbar" aria-label="Secciones">
               {TABS.map((t) => (

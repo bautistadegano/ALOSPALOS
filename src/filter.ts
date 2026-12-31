@@ -9,6 +9,8 @@ export interface Filter {
   period: Period
   from?: string
   to?: string
+  /** Un solo día (AAAA-MM-DD, hora local) */
+  day?: string
   sessionTypes: SessionType[]
   kickTypes: KickType[] // dentro de "piso": conversión / penal
   playerId: string // 'all' o id
@@ -34,7 +36,7 @@ export const SCOPE_LABEL: Record<Scope, string> = { piso: 'De piso', drop: 'Drop
 export const PERIOD_LABEL: Record<Period, string> = { all: 'Siempre', '7': 'Últimos 7 días', '30': 'Últimos 30 días', '90': 'Últimos 90 días', custom: 'Rango' }
 
 export function activeFilterCount(f: Filter) {
-  return (f.sessionTypes.length ? 1 : 0) + (f.kickTypes.length ? 1 : 0) + 0
+  return (f.sessionTypes.length ? 1 : 0) + (f.kickTypes.length ? 1 : 0) + (f.day ? 1 : 0)
 }
 
 export function applyFilter(d: Data, f: Filter): EKick[] {
@@ -47,12 +49,14 @@ export function applyFilter(d: Data, f: Filter): EKick[] {
     if (f.from) from = new Date(f.from + 'T00:00').getTime()
     if (f.to) to = new Date(f.to + 'T23:59:59').getTime()
   }
+  const dayFrom = f.day ? new Date(f.day + 'T00:00').getTime() : 0
   const out: EKick[] = []
   for (const k of d.kicks) {
     const s = sessions.get(k.sessionId)
     if (!s) continue
     const t = new Date(s.date).getTime()
     if (t < from || t > to) continue
+    if (f.day && (t < dayFrom || t >= dayFrom + 86400000)) continue
     if (f.scope === 'piso' && k.kickType === 'drop') continue
     if (f.scope === 'drop' && k.kickType !== 'drop') continue
     if (f.kickTypes.length && f.scope !== 'drop' && !f.kickTypes.includes(k.kickType)) continue

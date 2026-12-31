@@ -31,7 +31,7 @@ interface AuthCtx {
 const Ctx = createContext<AuthCtx | null>(null)
 export const useAuth = () => useContext(Ctx)!
 
-const pickSettings = (s: Settings): Partial<Settings> => ({ theme: s.theme, showWasted: s.showWasted, pointsInFriendlies: s.pointsInFriendlies, defaultPitch: s.defaultPitch })
+const pickSettings = (s: Settings): Partial<Settings> => ({ theme: s.theme, showWasted: s.showWasted, pointsInFriendlies: s.pointsInFriendlies, defaultPitch: s.defaultPitch, mode: s.mode })
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const { data, dispatch } = useStore()

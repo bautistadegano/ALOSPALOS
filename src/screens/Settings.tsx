@@ -7,9 +7,10 @@ import { deliver } from '../export'
 import { BrandFull } from '../Brand'
 import { useAuth } from '../auth'
 import { ImportCard } from './Import'
+import { ModePicker } from '../Novedades'
 import type { Data, Settings as S } from '../types'
 
-const VERSION = '0.9.2'
+const VERSION = '2.0'
 function feedbackLink() {
   const text = `Hola Bauti, te escribo por A los Palos (versión ${VERSION}).\n\nQué pasó o qué se me ocurre:\n\n\n— Celular: ${navigator.userAgent.match(/\(([^)]+)\)/)?.[1] ?? 'desconocido'}`
   return `https://wa.me/5491136261416?text=${encodeURIComponent(text)}`
@@ -73,6 +74,15 @@ export default function Settings() {
       <TopBar title="Ajustes" />
       <main className="content form"><div className="content-inner">
         <div className="group">
+          <span className="group-label">Modo</span>
+          <ModePicker value={st.mode ?? 'clasico'} onChange={(mode) => set({ mode })} />
+          <button className="btn-text" onClick={() => window.dispatchEvent(new Event('alospalos:novedades'))}>
+            Ver qué trae el modo moderno
+          </button>
+        </div>
+
+        {st.mode !== 'moderno' && (
+        <div className="group">
           <span className="group-label">Apariencia</span>
           <Segmented<S['theme']>
             label="Tema"
@@ -85,6 +95,7 @@ export default function Settings() {
             ]}
           />
         </div>
+        )}
 
         <div className="group">
           <span className="group-label">Puntos</span>
