@@ -1,4 +1,5 @@
-import hImg from './assets/h.png'
+import logoClaro from './assets/logo-claro.svg'
+import logoOscuro from './assets/logo-oscuro.svg'
 import t1 from './assets/text1.png'
 import t2 from './assets/text2.png'
 import escudo from './assets/escudo.png'
@@ -19,7 +20,13 @@ export function Escudo({ size = 40 }: { size?: number }) {
 }
 
 export function HMark({ size = 40 }: { size?: number }) {
-  return <img src={hImg} alt="" className="hmark" style={{ height: size, width: 'auto' }} />
+  // Una versión para fondo claro y otra para fondo oscuro (con el bordó más claro); styles.css muestra la que toca
+  return (
+    <>
+      <img src={logoClaro} alt="" className="hmark hmark-claro" style={{ height: size, width: 'auto' }} />
+      <img src={logoOscuro} alt="" className="hmark hmark-oscuro" style={{ height: size, width: 'auto' }} />
+    </>
+  )
 }
 
 /** Cabecera de marca para la pantalla principal */
