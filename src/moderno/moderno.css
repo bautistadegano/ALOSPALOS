@@ -19,7 +19,7 @@
 @supports (height: 100lvh) { @media (display-mode: standalone) { .m-stage > canvas { height: 100lvh; } } }
 .m-head { display: flex; align-items: center; gap: 16px; padding: 16px; pointer-events: none !important; }
 .m-head > div { display: grid; gap: 4px; flex: 1; }
-.app.moderno .hmark { filter: drop-shadow(0 0 0.6px #fff) drop-shadow(0 0 0.6px #fff); }
+:root .app.moderno .hmark.hmark-claro { display: none; } :root .app.moderno .hmark.hmark-oscuro { display: block; }
 .m-over { background: rgba(14, 9, 11, 0.9); box-shadow: 0 -80px 0 rgba(14, 9, 11, 0.9); display: flex; flex-direction: column; pointer-events: auto; }
 .m-over > .screen { flex: 1; } .app.moderno .m-over .topbar::after { opacity: 0.9; }
 .app.moderno .zcell, .app.moderno .rank-pct { text-shadow: 0 0 3px #000, 0 0 2px #000; }

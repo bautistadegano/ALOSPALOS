@@ -1,5 +1,5 @@
 // Cache simple para que la app abra sin señal en la cancha
-const CACHE = 'alospalos-v2'
+const CACHE = 'alospalos-v3'
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['/', '/manifest.webmanifest', '/icon-192.png', '/apple-touch-icon.png'])))
   self.skipWaiting()

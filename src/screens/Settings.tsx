@@ -10,7 +10,7 @@ import { ImportCard } from './Import'
 import { ModePicker } from '../Novedades'
 import type { Data, Settings as S } from '../types'
 
-const VERSION = '2.2'
+const VERSION = '2.3'
 function feedbackLink() {
   const text = `Hola Bauti, te escribo por A los Palos (versión ${VERSION}).\n\nQué pasó o qué se me ocurre:\n\n\n— Celular: ${navigator.userAgent.match(/\(([^)]+)\)/)?.[1] ?? 'desconocido'}`
   return `https://wa.me/5491136261416?text=${encodeURIComponent(text)}`
