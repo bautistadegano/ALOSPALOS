@@ -1,13 +1,13 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent as PE, type ReactNode, type UIEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type PointerEvent as PE, type ReactNode } from 'react'
 import { AnimatePresence, LazyMotion, MotionConfig, animate, domMax, useReducedMotion } from 'motion/react'
 import * as m from 'motion/react-m'
 import { uid, useStore } from '../store'
 import { useNav, type Route, type Tab } from '../ui'
 import { applyFilter, useFilter } from '../filter'
 import { kickGeometry } from '../geo'
-import { sessionPoints, summarize } from '../stats'
+import { kickPoints, sessionPoints, summarize } from '../stats'
 import { IBack, IBall, ICheck, IDown, IEdit, IGear, ILeft, IMap, IPlus, IPost, IRepeat, IRight, ITrash, ITry, IUsers, IZoom } from '../icons'
-import { KICK_LABEL, POINTS, RESULT_LABEL, type Kick, type KickType, type Result } from '../types'
+import { KICK_LABEL, TRY_POINTS, RESULT_LABEL, type Kick, type KickType, type Result } from '../types'
 import { windText } from '../screens/SessionForm'
 import { CAMS, Scene, lerp, luzDe, type ArcSet, type Cam, type V3 } from './scene'
 import { FPS, filmar } from './vuelo'
@@ -74,6 +74,10 @@ function Cancha({ route, tab, setTab, children }: { route: Route; tab: Tab; setT
   const pts = s ? sessionPoints(s, ks, data.settings.pointsInFriendlies) : null
   const isMatch = !!s && s.type !== 'entrenamiento'
 
+  // La cinemática la prende y apaga el usuario en Ajustes: no depende de "Reducir movimiento"
+  const cine = data.settings.cine !== false
+  const mapa = data.settings.zonas === 'mapa'
+
   /* Análisis */
   const [view, setView] = useState<Vista3>('zonas')
   const [arc, setArc] = useState<ArcSet>('todas')
@@ -85,25 +89,7 @@ function Cancha({ route, tab, setTab, children }: { route: Route; tab: Tab; setT
   /* Paneles que se corren para dejar ver la cancha */
   const [bajo, setBajo] = useState(false)
   const [alto, setAlto] = useState<0 | 1 | 2>(1)
-  const [sinTabs, setSinTabs] = useState(false)
   const [arrastra, setArrastra] = useState(false)
-  const rueda = useRef({ el: null as EventTarget | null, y: 0, hasta: 0 })
-  // Al leer hacia abajo se van las pestañas; al volver hacia arriba aparecen
-  const alScrollear = (e: UIEvent) => {
-    const el = e.target as HTMLElement
-    if ((!sinTabs && el.scrollHeight - el.clientHeight < 36) || el.closest('.m-sheet, .tut-card')) return
-    const w = rueda.current
-    const y = el.scrollTop
-    if (w.el !== el) Object.assign(w, { el, y: 0 })
-    if (e.timeStamp < w.hasta && y >= 24) return void (w.y = y)
-    const oculta = y < 24 ? false : y - w.y > 12 ? true : w.y - y > 12 && y < el.scrollHeight - el.clientHeight - 30 ? false : null
-    if (oculta === null) return
-    w.y = y
-    if (oculta !== sinTabs) {
-      w.hasta = e.timeStamp + 400
-      setSinTabs(oculta)
-    }
-  }
 
   /* Carga de patadas */
   const [pend, setPend] = useState<Punto | null>(null)
@@ -112,6 +98,7 @@ function Cancha({ route, tab, setTab, children }: { route: Route; tab: Tab; setT
   const [half, setHalf] = useState<'1' | '2'>('1')
   const [tryOn, setTryOn] = useState(false)
   const [tryX, setTryX] = useState<number | null>(null)
+  const [ownTry, setOwnTry] = useState(true)
   const [lupa, setLupa] = useState(false)
   const [zoom, setZoom] = useState<Punto | null>(null)
   const [edit, setEdit] = useState(false)
@@ -119,6 +106,9 @@ function Cancha({ route, tab, setTab, children }: { route: Route; tab: Tab; setT
   const [shot, setShot] = useState<Kick | null>(null)
   const [paso, setPaso] = useState(false)
   const [toast, setToast] = useState<Kick | null>(null)
+
+  // Con la fila de "Try mío" abierta la cancha baja un poco, para no tapar el ingoal
+  const camCarga: Cam = tryOn && isMatch ? { ...CAMS.cargar, o: CAMS.cargar.o + 0.07 } : CAMS.cargar
 
   /* Escena */
   const cv = useRef<HTMLCanvasElement>(null)
@@ -187,7 +177,7 @@ function Cancha({ route, tab, setTab, children }: { route: Route; tab: Tab; setT
     setPend(null), setZoom(null), setTryX(null), setTryOn(false), setLupa(false), setEdit(false), setFix(null), setToast(null), setSel(null)
     setHalf(ks.some((k) => k.half === 2) ? '2' : '1')
     if (esc !== 'cargar' && skip.current) skip.current()
-    setSinTabs(false), setBajo(false), setAlto(1), setArrastra(false)
+    setBajo(false), setAlto(1), setArrastra(false)
   }, [esc, sid]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const e = sc.current!
@@ -195,22 +185,22 @@ function Cancha({ route, tab, setTab, children }: { route: Route; tab: Tab; setT
     const z = zoom && { x: e.X(zoom.x), y: zoom.y }
     if (esc === 'analisis') go(view === 'zonas' ? CAMS.zonas : view === 'arcos' ? CAMS[cam ?? 'arcos'] : CAMS.lejos)
     else if (esc === 'cargar' && z) go({ p: [lerp(z.x, 35, 0.15), z.y + 25, 23], t: [z.x, z.y - 3, 0], f: 1, o: 0.42 })
-    else go(esc === 'otra' ? CAMS.lejos : CAMS[esc], esc === 'cargar' ? { type: 'spring', stiffness: 100, damping: 20 } : undefined)
+    else go(esc === 'otra' ? CAMS.lejos : esc === 'cargar' ? camCarga : CAMS[esc], esc === 'cargar' ? { type: 'spring', stiffness: 100, damping: 20 } : undefined)
     e.ball = esc === 'inicio' ? { p: [32, 11, 0.5], r: 0.12 } : null
     e.trail = []
-  }, [esc, view, zoom, !shot]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [esc, view, zoom, !shot, tryOn && isMatch]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     val('marks', esc === 'cargar' ? 1 : 0)
-    if (esc === 'analisis' && view === 'zonas') val('rise', 1, { duration: 1.3, delay: 0.25, ease: [0.2, 0.9, 0.3, 1] })
+    if (esc === 'analisis' && view === 'zonas' && !mapa) val('rise', 1, { duration: 1.3, delay: 0.25, ease: [0.2, 0.9, 0.3, 1] })
     else val('rise', 0, { duration: 0.25 })
-  }, [esc, view]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [esc, view, mapa]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (esc === 'analisis' && view === 'arcos') {
       sc.current!.arcs = 0
       val('arcs', 1, { duration: 1.7, delay: 0.3, ease: 'easeInOut' })
     } else val('arcs', 0, { duration: 0.25 })
   }, [esc, view, arc, eks]) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => (setSel(null), setSinTabs(false)), [filter, view])
+  useEffect(() => setSel(null), [filter, view])
   useEffect(() => {
     if (!toast) return
     const t = setTimeout(() => setToast(null), 4500)
@@ -273,8 +263,8 @@ function Cancha({ route, tab, setTab, children }: { route: Route; tab: Tab; setT
       }
       e.dirty = true
     }
-    const a = rm ? null : animate(0, n, { duration: n / FPS, ease: 'linear', onUpdate: poner })
-    if (rm) poner(llega + 14)
+    const a = !cine ? null : animate(0, n, { duration: n / FPS, ease: 'linear', onUpdate: poner })
+    if (!cine) poner(llega + 14)
     const stopAll = () => {
       a?.stop()
       clearTimeout(over)
@@ -288,7 +278,7 @@ function Cancha({ route, tab, setTab, children }: { route: Route; tab: Tab; setT
       setToast(k)
       val('marks', 1, { delay: 0.12 })
     }
-    const over = window.setTimeout(end, rm ? 1200 : (n / FPS + 0.35) * 1000)
+    const over = window.setTimeout(end, !cine ? 1200 : (n / FPS + 0.35) * 1000)
     skip.current = end
     return stopAll
   }, [shot?.id]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -303,6 +293,7 @@ function Cancha({ route, tab, setTab, children }: { route: Route; tab: Tab; setT
       x: pend.x,
       y: pend.y,
       tryX: tryOn && type === 'conversion' ? tryX ?? undefined : undefined,
+      ownTry: tryOn && type === 'conversion' && isMatch ? ownTry : undefined,
       result,
       half: isMatch ? (Number(half) as 1 | 2) : undefined,
       tee: type === 'drop' ? undefined : tee,
@@ -325,7 +316,7 @@ function Cancha({ route, tab, setTab, children }: { route: Route; tab: Tab; setT
   }
   const volver = () => {
     setPend(null)
-    if (!zoom) go(CAMS.cargar)
+    if (!zoom) go(camCarga)
   }
   const aim = () => {
     sc.current!.ret = 0
@@ -339,6 +330,7 @@ function Cancha({ route, tab, setTab, children }: { route: Route; tab: Tab; setT
       setType('conversion')
       setTryOn(true)
       setTryX(k.tryX)
+      if (k.ownTry != null) setOwnTry(k.ownTry)
     }
     aim()
     setPend({ x: k.x, y: k.y })
@@ -349,24 +341,37 @@ function Cancha({ route, tab, setTab, children }: { route: Route; tab: Tab; setT
   const dragging = useRef(false)
   const fingers = useRef(new Map<number, Punto>())
   const start = useRef<Punto & { moved: boolean }>({ x: 0, y: 0, moved: false })
-  const orbits = esc === 'analisis' && (view === 'arcos' || view === 'zonas')
+  const orbits = esc === 'analisis' && (view === 'arcos' || (view === 'zonas' && !mapa))
   const xy = (e: PE) => {
     const b = cv.current!.getBoundingClientRect()
     return { x: e.clientX - b.left, y: e.clientY - b.top }
   }
+  // El try sigue al dedo por la línea y se fija recién al soltar
+  const tryDrag = useRef(false)
+  const moverTry = (p: Punto) => {
+    const e = sc.current!
+    e.basis()
+    const g = e.ground(p.x, e.at([35, 0, 0])[1])
+    if (g) setTryX(Math.max(0, Math.min(pitch.width, g.x + pitch.width / 2 - 35)))
+  }
   const place = (p: Punto, first: boolean) => {
     const e = sc.current!
     if (edit) return first ? setFix(e.markHit(p.x, p.y)) : undefined
+    if (tryDrag.current && !first) return moverTry(p)
+    e.basis()
+    // Con el try ya fijado, tocar el ingoal (o apenas abajo de la línea) lo vuelve a agarrar
+    if (tryOn && first && (tryX == null || p.y < e.at([35, 0, 0])[1] + 10)) {
+      tryDrag.current = dragging.current = true
+      setPend(null)
+      setArrastra(true)
+      return moverTry(p)
+    }
     const g = e.ground(p.x, p.y)
     if (!g) return
     const D = Math.min(pitch.length / 2 + 12, 62)
     g.x += pitch.width / 2 - 35
     if (first && (g.x < -5 || g.x > pitch.width + 5 || g.y < -8 || g.y > D + 6)) return
     const q = { x: Math.max(0, Math.min(pitch.width, g.x)), y: Math.max(1, Math.min(D, g.y)) }
-    if (tryOn && tryX == null) {
-      if (first) setTryX(q.x)
-      return
-    }
     if (lupa && !tryOn && !zoom) {
       if (first) setZoom(q)
       return
@@ -413,9 +418,10 @@ function Cancha({ route, tab, setTab, children }: { route: Route; tab: Tab; setT
     fingers.current.delete(e.pointerId)
     if (fingers.current.size) return
     dragging.current = false
+    tryDrag.current = false
     setArrastra(false)
     if (esc === 'cargar' && sc.current!.pend) despejar(sc.current!.pend)
-    if (esc === 'inicio' && !cancelled) setBajo(!bajo), setSinTabs(false)
+    if (esc === 'inicio' && !cancelled) setBajo(!bajo)
     if (!orbits) return
     if (rm) sc.current!.vy = 0
     if (!cancelled && !start.current.moved && view === 'zonas') {
@@ -442,28 +448,30 @@ function Cancha({ route, tab, setTab, children }: { route: Route; tab: Tab; setT
   const g = pend && kickGeometry(pend.x, pend.y, pitch)
   const hint = edit
     ? 'Tocá una patada para corregirla'
+    : tryOn && !pend && arrastra
+      ? 'Soltá para fijar el try'
     : tryOn && tryX == null
-      ? 'Tocá dónde se apoyó el try'
+      ? 'Deslizá el dedo hasta donde se apoyó el try'
       : lupa && !tryOn && !zoom
         ? 'Tocá la zona para acercarla'
         : pend
           ? 'Arrastrá para ajustar o elegí el resultado'
           : tryOn
-            ? 'Tocá sobre la línea del try'
+            ? 'Tocá la línea para patear, o el ingoal para mover el try'
             : 'Tocá desde dónde se patea'
 
   return (
-    <div className={`m-stage${sinTabs || (esc === 'analisis' && !alto) ? ' sin-tabs' : ''}`} onScrollCapture={alScrollear} onPointerDownCapture={(e) => { if (shot && skip.current) { e.preventDefault(); e.stopPropagation(); skip.current() } }}>
+    <div className="m-stage" onPointerDownCapture={(e) => { if (shot && skip.current) { e.preventDefault(); e.stopPropagation(); skip.current() } }}>
       <canvas ref={cv} role="img" aria-label="Cancha en 3D" onPointerDown={down} onPointerMove={move} onPointerUp={(e) => up(e)} onPointerCancel={(e) => up(e, true)} />
       <AnimatePresence custom={dir.current} initial={false}>
         {esc === 'inicio' && (
           <m.section key="inicio" className="m-lay" {...layer}>
-            <Inicio bajo={bajo} setBajo={(b) => (setBajo(b), setSinTabs(false))} />
+            <Inicio bajo={bajo} setBajo={setBajo} />
           </m.section>
         )}
         {esc === 'analisis' && (
           <m.section key="analisis" className="m-lay" {...layer}>
-            <Analisis {...{ eks, sum, filter, setFilter, view, setView, arc, setArc, sel, cam, frac, setFrac, alto, setAlto }} setCam={pickCam} />
+            <Analisis {...{ eks, sum, filter, setFilter, view, setView, arc, setArc, sel, cam, frac, setFrac, alto, setAlto, mapa, setSel }} setCam={pickCam} />
           </m.section>
         )}
         {esc === 'otra' && (
@@ -529,6 +537,9 @@ function Cancha({ route, tab, setTab, children }: { route: Route; tab: Tab; setT
                 />
                 {isMatch && <Seg id="hf" sm label="Tiempo" v={half} set={setHalf} o={[['1', '1T'], ['2', '2T']]} />}
               </div>
+              <Tramo open={isMatch && tryOn}>
+                <Seg id="ow" sm label="Quién apoyó el try" v={ownTry ? 'mio' : 'otro'} set={(v) => setOwnTry(v === 'mio')} o={[['mio', `Try mío${pts ? ` +${TRY_POINTS}` : ''}`], ['otro', 'De un compañero']]} />
+              </Tramo>
               <Tramo open={!pend}>
               <div className="m-tools">
                 <button
@@ -563,7 +574,7 @@ function Cancha({ route, tab, setTab, children }: { route: Route; tab: Tab; setT
                 <m.div key={toast.id} className="m-toast" role="status" initial={{ y: 14, opacity: 0 }} animate={{ y: 0, opacity: 1 }}>
                   <span>
                     {RESULT_LABEL[toast.result]}
-                    {pts && toast.result === 'adentro' ? ` · +${POINTS[toast.kickType]}` : ''}
+                    {pts && kickPoints(toast) ? ` · +${kickPoints(toast)}` : ''}
                   </span>
                   <button onClick={() => (dispatch({ t: 'deleteKick', id: toast.id }), setToast(null))}>Deshacer</button>
                 </m.div>
@@ -612,7 +623,7 @@ function Cancha({ route, tab, setTab, children }: { route: Route; tab: Tab; setT
             {WORD[shot.result]}
             <small>
               {kickGeometry(shot.x, shot.y, pitch).distance.toFixed(0)} metros
-              {shot.result === 'adentro' && pts ? ` · +${POINTS[shot.kickType]}` : ''}
+              {pts && kickPoints(shot) ? ` · +${kickPoints(shot)}${shot.result === 'adentro' ? '' : ' del try'}` : ''}
             </small>
           </m.div>
         )}
@@ -620,7 +631,7 @@ function Cancha({ route, tab, setTab, children }: { route: Route; tab: Tab; setT
       {shot && <span className="m-skip">Tocá para saltear</span>}
       {esc === 'analisis' && view === 'arcos' && alto === 1 && !turned && eks.length > 0 && <span className="m-tip">Arrastrá para girar, pellizcá para acercar</span>}
 
-      <m.nav className="m-tabs" aria-label="Secciones" initial={false} animate={{ y: route.name === 'tabs' && !sinTabs && (esc !== 'analisis' || alto) ? 0 : 140 }} transition={SOFT}>
+      <m.nav className="m-tabs" aria-label="Secciones" initial={false} animate={{ y: route.name === 'tabs' ? 0 : 140 }} transition={SOFT}>
         <div>
           {TABS.map((t) => (
             <button key={t.tab} className={tab === t.tab ? 'on' : ''} aria-current={tab === t.tab ? 'page' : undefined} onClick={() => setTab(t.tab)}>
@@ -657,6 +668,15 @@ function Cancha({ route, tab, setTab, children }: { route: Route; tab: Tab; setT
                 </button>
               ))}
             </div>
+            {isMatch && fix.kickType === 'conversion' && (
+              <div className="m-chips">
+                {([[true, 'El try lo hice yo'], [false, 'De un compañero']] as const).map(([v, l]) => (
+                  <button key={l} aria-pressed={!!fix.ownTry === v} onClick={() => (dispatch({ t: 'updateKick', k: { ...fix, ownTry: v } }), setFix({ ...fix, ownTry: v }))}>
+                    {l}
+                  </button>
+                ))}
+              </div>
+            )}
             <button className="m-wide del" onClick={() => (dispatch({ t: 'deleteKick', id: fix.id }), setFix(null))}>
               <ITrash size={18} /> Eliminar patada
             </button>

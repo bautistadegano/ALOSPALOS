@@ -1,5 +1,5 @@
 import { BANDS, SIDES, type Band, type EKick, type Side, type WindRel } from './geo'
-import { POINTS, type KickType, type Result, type Session } from './types'
+import { POINTS, TRY_POINTS, type Kick, type KickType, type Result, type Session } from './types'
 
 export interface Cell {
   n: number
@@ -16,6 +16,11 @@ export function countsPoints(s: Session, pointsInFriendlies: boolean) {
   return s.type === 'partido' || (pointsInFriendlies && s.type === 'amistoso')
 }
 
+type Puntuable = Pick<Kick, 'kickType' | 'result' | 'ownTry'>
+export const isOwnTry = (k: Puntuable) => k.kickType === 'conversion' && !!k.ownTry
+/** Lo que sumó el pateador: la patada si entró, más el try si lo apoyó él */
+export const kickPoints = (k: Puntuable) => (k.result === 'adentro' ? POINTS[k.kickType] : 0) + (isOwnTry(k) ? TRY_POINTS : 0)
+
 export function summarize(ks: EKick[], minAttempts: number, pointsInFriendlies: boolean) {
   const total: Cell = { n: 0, made: 0 }
   const zones = new Map<string, Cell>()
@@ -30,6 +35,7 @@ export function summarize(ks: EKick[], minAttempts: number, pointsInFriendlies: 
   let pointsMade = 0
   let pointsWasted = 0
   let pointsKicks = 0
+  let tries = 0
   for (const k of ks) {
     add(total, k.good)
     const key = `${k.side}|${k.band}`
@@ -47,9 +53,9 @@ export function summarize(ks: EKick[], minAttempts: number, pointsInFriendlies: 
     else if (k.signedAngle >= 10) add(rightHalf, k.good)
     if (countsPoints(k.session, pointsInFriendlies)) {
       pointsKicks++
-      const p = POINTS[k.kick.kickType]
-      if (k.good) pointsMade += p
-      else pointsWasted += p
+      pointsMade += kickPoints(k.kick)
+      if (!k.good) pointsWasted += POINTS[k.kick.kickType]
+      if (isOwnTry(k.kick)) tries++
     }
   }
   const ranked = [...zones.entries()]
@@ -86,6 +92,7 @@ export function summarize(ks: EKick[], minAttempts: number, pointsInFriendlies: 
     pointsMade,
     pointsWasted,
     pointsKicks,
+    tries,
   }
 }
 export type Summary = ReturnType<typeof summarize>
@@ -103,14 +110,13 @@ export function weekly(ks: EKick[]) {
   return [...m.entries()].sort((a, b) => a[0] - b[0]).map(([t, c]) => ({ t, cell: c }))
 }
 
-export function sessionPoints(s: Session, kicks: { kickType: KickType; result: Result }[], pointsInFriendlies: boolean) {
+export function sessionPoints(s: Session, kicks: Puntuable[], pointsInFriendlies: boolean) {
   if (!countsPoints(s, pointsInFriendlies)) return null
   let made = 0
   let wasted = 0
   for (const k of kicks) {
-    const p = POINTS[k.kickType]
-    if (k.result === 'adentro') made += p
-    else wasted += p
+    made += kickPoints(k)
+    if (k.result !== 'adentro') wasted += POINTS[k.kickType]
   }
   return { made, wasted }
 }

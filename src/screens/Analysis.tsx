@@ -181,7 +181,7 @@ export function Cards({ sum, showWasted, onMisses }: { sum: Summary; showWasted:
               <strong className="card-big wasted">{sum.pointsWasted}</strong>
             </div>
           )}
-          <span className="card-sub">{sum.pointsKicks} patadas en partido</span>
+          <span className="card-sub">{sum.pointsKicks} patadas en partido{sum.tries ? ` · ${sum.tries} ${sum.tries === 1 ? 'try propio' : 'tries propios'}` : ''}</span>
         </div>
       )}
     </div>

@@ -54,6 +54,8 @@ export interface Kick {
   x: number // metros desde el lateral izquierdo (mirando a los palos)
   y: number // metros desde la línea de try
   tryX?: number // si se cargó con modo try
+  /** El pateador también apoyó el try: suma sus 5 puntos. Sin valor = no se cargó (patadas viejas) */
+  ownTry?: boolean
   result: Result
   half?: 1 | 2
   tee?: boolean
@@ -72,6 +74,10 @@ export interface Settings {
   meId?: string
   /** Diseño elegido. Sin valor = todavía no eligió (se le muestran las novedades) */
   mode?: 'clasico' | 'moderno'
+  /** Cinemática de la patada en el modo moderno. Sin valor = prendida */
+  cine?: boolean
+  /** Cómo se ven las zonas en el modo moderno. Sin valor = barras */
+  zonas?: 'barras' | 'mapa'
   v?: number
 }
 
@@ -107,3 +113,4 @@ export const WEATHER_LABEL: Record<Weather, string> = {
 }
 export const FOOT_LABEL: Record<Foot, string> = { derecho: 'Derecho', izquierdo: 'Izquierdo', ambos: 'Ambos' }
 export const POINTS: Record<KickType, number> = { conversion: 2, penal: 3, drop: 3 }
+export const TRY_POINTS = 5

@@ -121,7 +121,7 @@ export default function SessionForm({ id }: { id?: string }) {
           {s.type !== 'entrenamiento' && (
             <p className="hint">
               {s.type === 'partido' || data.settings.pointsInFriendlies
-                ? 'Suma puntos: conversión 2, penal 3, drop 3.'
+                ? 'Suma puntos: conversión 2, penal 3, drop 3, try propio 5.'
                 : 'Los amistosos no suman puntos (se cambia en Ajustes).'}
             </p>
           )}

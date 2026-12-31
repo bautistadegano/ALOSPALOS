@@ -18,6 +18,8 @@ interface Props {
   tryX?: number | null
   tryMode?: boolean
   onTap?: (x: number, y: number) => void
+  /** Si está, el toque arrastra el try por la línea hasta soltar */
+  onTryMove?: (x: number) => void
   onMarkTap?: (id: string) => void
   zones?: Map<string, Cell>
   minAttempts?: number
@@ -54,7 +56,7 @@ export function viewDepth(pitch: PitchT) {
   return Math.min(pitch.length / 2 + 12, 62)
 }
 
-export default function PitchView({ pitch, marks = [], pending, tryX, tryMode, onTap, onMarkTap, zones, minAttempts = 5, showMarks = true, compact, labelMode = 'frac', zoomAt }: Props) {
+export default function PitchView({ pitch, marks = [], pending, tryX, tryMode, onTap, onTryMove, onMarkTap, zones, minAttempts = 5, showMarks = true, compact, labelMode = 'frac', zoomAt }: Props) {
   const ref = useRef<SVGSVGElement>(null)
   const W = pitch.width
   const D = viewDepth(pitch)
@@ -62,7 +64,22 @@ export default function PitchView({ pitch, marks = [], pending, tryX, tryMode, o
   const g = pitch.postGap
   const half = pitch.length / 2
 
+  // El try sigue al dedo y se fija recién al soltar
+  const tryDrag = useRef<((x: number) => void) | null>(null)
+  function xOf(e: React.PointerEvent<SVGSVGElement>) {
+    const m = ref.current?.getScreenCTM()
+    return m ? Math.max(0, Math.min(W, (e.clientX - m.e) / m.a)) : null
+  }
+  function moveTry(e: React.PointerEvent<SVGSVGElement>) {
+    const x = tryDrag.current && xOf(e)
+    if (x != null) tryDrag.current!(x)
+  }
   function handle(e: React.PointerEvent<SVGSVGElement>) {
+    if (tryDrag.current) {
+      moveTry(e)
+      tryDrag.current = null
+      return
+    }
     if (!onTap || !ref.current) return
     const target = e.target as Element
     // Solo en modo edición las patadas se pueden tocar; si no, se puede patear encima de otra
@@ -98,6 +115,15 @@ export default function PitchView({ pitch, marks = [], pending, tryX, tryMode, o
       className={`pitch${compact ? ' compact' : ''}`}
       viewBox={vb}
       preserveAspectRatio="xMidYMid meet"
+      style={tryMode ? { touchAction: 'none' } : undefined}
+      onPointerDown={(e) => {
+        if (!onTryMove) return
+        e.currentTarget.setPointerCapture(e.pointerId)
+        tryDrag.current = onTryMove
+        moveTry(e)
+      }}
+      onPointerMove={moveTry}
+      onPointerCancel={() => (tryDrag.current = null)}
       onPointerUp={handle}
       role="img"
       aria-label="Cancha. Tocá donde se patea."

@@ -36,7 +36,7 @@ export function Novedades({ onClose }: { onClose: () => void }) {
         <ul className="news-list">
           <li>Marcás la patada en una cancha 3D y ves volar la pelota con física real. Con un toque la salteás.</li>
           <li>Mirás tus trayectorias desde cualquier ángulo, girando la cancha con el dedo.</li>
-          <li>Los paneles se bajan solos para dejarte ver la cancha, con todos los filtros de siempre.</li>
+          <li>Bajás los paneles para ver la cancha entera, con los filtros y el mapa de calor de siempre.</li>
         </ul>
         <h3>¿Con cuál querés usar la app?</h3>
         <ModePicker value={mode} onChange={setMode} />
