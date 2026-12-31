@@ -155,6 +155,20 @@ const own = (d: Data) => ({
   kicks: d.kicks.filter((k) => !k.id.startsWith('demo-')),
 })
 
+/** Cuántas sesiones y patadas de este celular todavía no llegaron a la cuenta (cuenta también lo borrado) */
+export function pendingChanges(uid: string, d: Data) {
+  const snap = loadSnap(uid)
+  const { sessions, kicks } = own(d)
+  const s = new Set(sessions.map((x) => x.id))
+  const k = new Set(kicks.map((x) => x.id))
+  return (
+    sessions.filter((x) => snap.s[x.id] !== JSON.stringify(x)).length +
+    kicks.filter((x) => snap.k[x.id] !== JSON.stringify(x)).length +
+    Object.keys(snap.s).filter((id) => !s.has(id)).length +
+    Object.keys(snap.k).filter((id) => !k.has(id)).length
+  )
+}
+
 /** Sube lo que cambió desde la última vez y borra lo que se borró en el celular. */
 export async function pushChanges(uid: string, d: Data) {
   if (!sb) return

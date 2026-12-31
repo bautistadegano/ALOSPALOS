@@ -2477,6 +2477,16 @@ a.btn-secondary {
   font-weight: 600;
   padding-top: 2px;
 }
+.icono-nuevo {
+  width: 72px;
+  height: 72px;
+  border-radius: 23%;
+  border: 1px solid var(--border);
+  align-self: center;
+}
+.news .install-warn .btn-secondary {
+  margin-top: 8px;
+}
 .tut-card .news-foot {
   font-size: 13.5px;
   text-align: center;

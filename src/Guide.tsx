@@ -13,7 +13,7 @@ export function isStandalone() {
   }
 }
 const ua = typeof navigator !== 'undefined' ? navigator.userAgent : ''
-const isIOS = /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/.test(ua) && typeof document !== 'undefined' && 'ontouchend' in document)
+export const isIOS = /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/.test(ua) && typeof document !== 'undefined' && 'ontouchend' in document)
 const isAndroid = /Android/i.test(ua)
 const inAppBrowser = /Instagram|FBAN|FBAV|WhatsApp|Line\//i.test(ua)
 
@@ -127,12 +127,12 @@ export function InstallGate() {
   )
 }
 
-const ShareGlyph = () => (
+export const ShareGlyph = () => (
   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
     <path d="M12 15V3M8 7l4-4 4 4M6 11v9h12v-9" />
   </svg>
 )
-const AddGlyph = () => (
+export const AddGlyph = () => (
   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
     <rect x="4" y="4" width="16" height="16" rx="4" />
     <path d="M12 8v8M8 12h8" />
